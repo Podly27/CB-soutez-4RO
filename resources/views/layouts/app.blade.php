@@ -1,6 +1,15 @@
 <!DOCTYPE html>
-<html>
+<html prefix="og: https://ogp.me/ns#">
 
+@php
+    $headerImages = config('ctvero.headerImages');
+    $requestedShareImage = app('request')->query('share_image');
+    $selectedShareImage = is_string($requestedShareImage) && array_key_exists($requestedShareImage, $headerImages)
+        ? $requestedShareImage : config('ctvero.defaultShareImage');
+    $shareImages = [$selectedShareImage => $headerImages[$selectedShareImage]] + $headerImages;
+    // Keep the selected image in the Open Graph identity so previews do not collapse to the default.
+    $shareUrl = app('request')->fullUrlWithQuery(['share_image' => $selectedShareImage]);
+@endphp
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -8,6 +17,17 @@
     <link rel="shortcut icon" href="/favicon.ico">
 
     <title>{{ __('Čtvero ročních období') }} - @yield('title')</title>
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ __('Čtvero ročních období') }}">
+    <meta property="og:title" content="{{ __('Čtvero ročních období') }} - @yield('title')">
+    <meta property="og:description" content="{{ __('CB soutěž') }} — {{ __('Čtvero ročních období') }}">
+    <meta property="og:url" content="{{ $shareUrl }}">
+    @foreach ($shareImages as $imageId => $caption)
+    <meta property="og:image" content="{{ url('/static/img/gallery-img-' . $imageId . '.jpg') }}">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="480">
+    @endforeach
     <!--
 
     Template 2103 Central
@@ -166,49 +186,34 @@
         <section class="row" id="tm-section-1">
             <div class="col-lg-12 tm-slider-col">
                 <div class="tm-img-slider">
+                    @foreach ($headerImages as $imageId => $caption)
                     <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Vysílání nás baví !') }}</p>
-                        <img data-lazy="/static/img/gallery-img-1.jpg" alt="Slider" class="tm-slider-img">
+                        <p class="tm-slider-caption">{{ __($caption) }}</p>
+                        <img data-lazy="/static/img/gallery-img-{{ $imageId }}.jpg" alt="{{ __($caption) }}" class="tm-slider-img">
                     </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Výzva na kanále ...') }}</p>
-                        <img data-lazy="/static/img/gallery-img-2.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Stanice ... na příjmu') }}</p>
-                        <img data-lazy="/static/img/gallery-img-3.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('27 MHz - pásmo 11m') }}</p>
-                        <img data-lazy="/static/img/gallery-img-4.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('73 a naslyš !') }}</p>
-                        <img data-lazy="/static/img/gallery-img-5.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Hodně pěkných spojení !') }}</p>
-                        <img data-lazy="/static/img/gallery-img-6.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Kategorie Pěšák') }}</p>
-                        <img data-lazy="/static/img/gallery-img-7.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Kategorie Mobil') }}</p>
-                        <img data-lazy="/static/img/gallery-img-8.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Kategorie Obrněnec') }}</p>
-                        <img data-lazy="/static/img/gallery-img-9.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
-                    <div class="tm-img-slider-item">
-                        <p class="tm-slider-caption">{{ __('Kategorie Sdílenky') }}</p>
-                        <img data-lazy="/static/img/gallery-img-11.jpg" alt="Slider" class="tm-slider-img">
-                    </div>
+                    @endforeach
                 </div>
             </div>
         </section>
+
+        <details id="share-images" class="mb-4" {{ $requestedShareImage !== null ? 'open' : '' }}>
+            <summary>{{ __('Vybrat obrázek pro sdílení na Facebooku') }}</summary>
+            <p class="mt-2">{{ __('Vyberte fotografii a zkopírujte odkaz pod obrázky do příspěvku na Facebooku.') }}</p>
+            <div class="row">
+                @foreach ($headerImages as $imageId => $caption)
+                <div class="col-6 col-md-3 mb-3">
+                    <a class="d-block p-1 border {{ (string) $imageId === (string) $selectedShareImage ? 'border-primary' : '' }}"
+                       href="{{ app('request')->fullUrlWithQuery(['share_image' => $imageId]) }}#share-images"
+                       @if ((string) $imageId === (string) $selectedShareImage) aria-current="true" @endif>
+                        <img src="/static/img/gallery-img-{{ $imageId }}.jpg" alt="{{ __($caption) }}" class="img-fluid" loading="lazy">
+                        <span class="small">{{ __($caption) }}</span>
+                    </a>
+                </div>
+                @endforeach
+            </div>
+            <label for="share-url">{{ __('Odkaz s vybraným obrázkem') }}</label>
+            <input id="share-url" class="form-control" type="text" readonly value="{{ $shareUrl }}">
+        </details>
 
         <section id="scroll"></section>
 

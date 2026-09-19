@@ -4,6 +4,21 @@ return [
 
     'locales' => [ 'cs', 'de', 'en' ],
 
+    // Shared source for the rotating header and social sharing images.
+    'headerImages' => [
+        1 => 'Vysílání nás baví !',
+        2 => 'Výzva na kanále ...',
+        3 => 'Stanice ... na příjmu',
+        4 => '27 MHz - pásmo 11m',
+        5 => '73 a naslyš !',
+        6 => 'Hodně pěkných spojení !',
+        7 => 'Kategorie Pěšák',
+        8 => 'Kategorie Mobil',
+        9 => 'Kategorie Obrněnec',
+        11 => 'Kategorie Sdílenky',
+    ],
+    'defaultShareImage' => 2,
+
     'ownerMail' => env('CTVERO_OWNER_MAIL'),
 
     'diaryUrlToProcessor' => [
