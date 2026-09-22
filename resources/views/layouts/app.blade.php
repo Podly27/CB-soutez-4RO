@@ -196,25 +196,6 @@
             </div>
         </section>
 
-        <details id="share-images" class="mb-4" {{ $requestedShareImage !== null ? 'open' : '' }}>
-            <summary>{{ __('Vybrat obrázek pro sdílení na Facebooku') }}</summary>
-            <p class="mt-2">{{ __('Vyberte fotografii a zkopírujte odkaz pod obrázky do příspěvku na Facebooku.') }}</p>
-            <div class="row">
-                @foreach ($headerImages as $imageId => $caption)
-                <div class="col-6 col-md-3 mb-3">
-                    <a class="d-block p-1 border {{ (string) $imageId === (string) $selectedShareImage ? 'border-primary' : '' }}"
-                       href="{{ app('request')->fullUrlWithQuery(['share_image' => $imageId]) }}#share-images"
-                       @if ((string) $imageId === (string) $selectedShareImage) aria-current="true" @endif>
-                        <img src="/static/img/gallery-img-{{ $imageId }}.jpg" alt="{{ __($caption) }}" class="img-fluid" loading="lazy">
-                        <span class="small">{{ __($caption) }}</span>
-                    </a>
-                </div>
-                @endforeach
-            </div>
-            <label for="share-url">{{ __('Odkaz s vybraným obrázkem') }}</label>
-            <input id="share-url" class="form-control" type="text" readonly value="{{ $shareUrl }}">
-        </details>
-
         <section id="scroll"></section>
 
         @yield('sections')

@@ -1,10 +1,10 @@
 # Obrázky při sdílení na Facebooku
 
-Pod rotujícím záhlavím rozbalte „Vybrat obrázek pro sdílení na Facebooku“,
-klikněte na fotografii a zkopírujte obsah pole „Odkaz s vybraným obrázkem“
-do příspěvku. Výběr funguje i bez JavaScriptu.
+Stránka poskytuje fotografie ze záhlaví v metadatech Open Graph.
+Pod záhlavím není žádný ovládací prvek pro výběr náhledu.
 
-Odkaz obsahuje parametr `share_image` (1–9 nebo 11). Server vloží vybranou
+Kvůli zachování funkčnosti dříve vytvořených odkazů zůstává podporován
+parametr `share_image` (1–9 nebo 11). Server vloží vybranou
 fotografii jako první `og:image` a zachová parametr také v `og:url`, aby
 jednotlivé varianty měly vlastní identitu náhledu. Ostatní fotografie jsou
 uvedeny jako další obrázky Open Graph; nabídku přepínání přímo na Facebooku
