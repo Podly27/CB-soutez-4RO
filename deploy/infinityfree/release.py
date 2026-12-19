@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import ssl
 import subprocess
+import time
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ENTRY = 'public/index.php'
@@ -56,11 +57,59 @@ def read_remote(ftp, path):
     return data.getvalue()
 
 
-def stage(ftp, out, name, before_switch=lambda: None):
+class SizeMismatch(RuntimeError):
+    pass
+
+
+class Transfer:
+    def __init__(self, connect, sleep):
+        self.connect = connect
+        self.sleep = sleep
+        self.ftp = None
+
+    def close(self):
+        if self.ftp is not None:
+            self.ftp.close()
+            self.ftp = None
+
+    def run(self, operation):
+        delays = (2, 4, 8, 16, 32)
+        for attempt in range(len(delays) + 1):
+            try:
+                if self.ftp is None:
+                    self.ftp = self.connect()
+                return operation(self.ftp)
+            except (ConnectionError, TimeoutError, EOFError, ssl.SSLEOFError,
+                    ssl.SSLZeroReturnError, ftplib.error_temp, SizeMismatch) as error:
+                self.close()
+                if attempt == len(delays):
+                    raise
+                delay = delays[attempt]
+                print(f'{type(error).__name__}: reconnecting in {delay}s '
+                      f'({attempt + 1}/{len(delays)})', flush=True)
+                self.sleep(delay)
+
+    def upload(self, path, data):
+        def send(ftp):
+            ftp.storbinary('STOR ' + path, io.BytesIO(data))
+            if ftp.size(path) != len(data):
+                raise SizeMismatch('Size mismatch: ' + path)
+        self.run(send)
+
+
+def stage(connect, out, name, before_switch=lambda: None, sleep=time.sleep):
+    transfer = Transfer(connect, sleep)
+    try:
+        _stage(transfer, out, name, before_switch)
+    finally:
+        transfer.close()
+
+
+def _stage(transfer, out, name, before_switch):
     entry = controller(name)
     with ZipFile(out / 'entry.zip') as z:
         require(z.namelist() == [ENTRY] and z.read(ENTRY) == entry, 'Wrong entry archive')
-    previous = read_remote(ftp, ENTRY)
+    previous = transfer.run(lambda ftp: read_remote(ftp, ENTRY))
     active = re.search(rb"/(release[0-9a-f-]+)/bootstrap/app.php", previous)
     require(active and controller(active[1].decode()) == previous, 'Unexpected live controller')
     require(previous != entry, 'Already active')
@@ -76,27 +125,50 @@ def stage(ftp, out, name, before_switch=lambda: None):
             require(name + '/' + part in paths, 'Incomplete build: ' + part)
         require(z.testzip() is None, 'Corrupt archive')
         # Never reuse a directory, even on a retry after an interrupted upload.
-        ftp.mkd(name)
+        transfer.run(lambda ftp: ftp.mkd(name))
         created = {name}
-        for path in paths:
+        for count, path in enumerate(paths, 1):
             for parent in reversed(Path(path).parents):
                 if str(parent) not in created and str(parent) != '.':
-                    ftp.mkd(str(parent))
+                    transfer.run(lambda ftp: ftp.mkd(str(parent)))
                     created.add(str(parent))
-            data = z.read(path)
-            ftp.storbinary('STOR ' + path, io.BytesIO(data))
-            require(ftp.size(path) == len(data), 'Size mismatch: ' + path)
+            transfer.upload(path, z.read(path))
             if path == guard:
-                require(read_remote(ftp, path) == DENY, 'Protection not verified')
+                require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY,
+                        'Protection not verified')
+            if count % 100 == 0 or count == len(paths):
+                print(f'Uploaded {count}/{len(paths)} files', flush=True)
     candidate = name + '/next.php'
-    ftp.storbinary('STOR ' + candidate, io.BytesIO(entry))
-    require(read_remote(ftp, candidate) == entry, 'Controller upload failed')
-    before_switch()
-    require(read_remote(ftp, ENTRY) == previous, 'Live version changed during upload')
-    print('Previous release:', active[1].decode(), 'Next release:', name, flush=True)
-    # No delete or non-atomic fallback if the server refuses rename over an existing file.
-    ftp.rename(candidate, ENTRY)
-    require(read_remote(ftp, ENTRY) == entry, 'Verify live controller manually')
+    transfer.upload(candidate, entry)
+    attempted = False
+
+    def switch(ftp):
+        nonlocal attempted
+        # A lost RNTO reply can mean the switch already succeeded.
+        if attempted and read_remote(ftp, ENTRY) == entry:
+            return
+        require(read_remote(ftp, candidate) == entry, 'Controller upload failed')
+        before_switch()
+        require(read_remote(ftp, ENTRY) == previous, 'Live version changed during upload')
+        print('Previous release:', active[1].decode(), 'Next release:', name, flush=True)
+        attempted = True
+        ftp.rename(candidate, ENTRY)
+        require(read_remote(ftp, ENTRY) == entry, 'Verify live controller manually')
+
+    transfer.run(switch)
+
+
+def connect_ftps(env):
+    ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60)
+    try:
+        ftp.connect(env['FTP_HOST'], int(env['FTP_PORT']))
+        ftp.login(env['FTP_USERNAME'], env['FTP_PASSWORD'])
+        ftp.prot_p()
+        ftp.cwd('/htdocs')
+        return ftp
+    except Exception:
+        ftp.close()
+        raise
 
 
 def publish(out, name):
@@ -110,12 +182,7 @@ def publish(out, name):
         require(current.strip() == env['GITHUB_SHA'], 'main moved during deployment')
 
     check_main()
-    with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=60) as ftp:
-        ftp.connect(env['FTP_HOST'], int(env['FTP_PORT']))
-        ftp.login(env['FTP_USERNAME'], env['FTP_PASSWORD'])
-        ftp.prot_p()
-        ftp.cwd('/htdocs')
-        stage(ftp, out, name, check_main)
+    stage(lambda: connect_ftps(env), out, name, check_main)
 
 
 if __name__ == '__main__':

@@ -10,6 +10,10 @@ Zápis do `main` spouští testy a audit. Nasazení vyžaduje ruční spuštěn�
 4. Přenos vyžaduje aktivní vstupní soubor odpovídající šabloně. Workflow založí novou složku, nejprve uloží ochranný `.htaccess`, ověří velikosti nahraných souborů a obsah nového vstupního souboru. Před přepnutím znovu zkontroluje stav větve a aktivní soubor. Nakonec přejmenuje připravený soubor na `public/index.php`. Staré vydání zůstává na serveru.
 5. Ověřte [stav aplikace](https://4ro.infinityfreeapp.com/health), úvodní stránku, výsledky, profil a administraci. Vyzkoušejte přihlášení Google a reCAPTCHA jako host. Prázdný kontakt musí po ověření vrátit chyby povinných polí bez odeslání e-mailu.
 
+Při výpadku spojení, dočasné chybě FTP nebo nesprávné velikosti souboru se workflow znovu připojí přes FTPS. Každou takovou operaci zopakuje nejvýše pětkrát s prodlevami 2, 4, 8, 16 a 32 sekund. Přerušený soubor nahraje od začátku. Po ztrátě potvrzení přepnutí nejdřív přečte aktivní soubor. Pokud už obsahuje nové vydání, přejmenování neopakuje. Chybný certifikát nebo odmítnuté přihlašovací údaje (530) běh zastaví.
+
+Každý nový pokus o spuštění úlohy používá vlastní složku a artefakt podle revize, čísla běhu a čísla pokusu. Před opakováním zkontrolujte volné místo i po neúplném přenosu. Workflow staré složky nemaže.
+
 Pokud FTPS selže, zkontrolujte aktivní vstupní soubor. Workflow jej před přejmenováním nemaže. Při ručním nasazení přes správce souborů rozbalte v `htdocs` nejprve `application.zip` z nového běhu do dosud nepoužitého vydání. Po ověření obsahu rozbalte ve stejném kořeni `entry.zip` ze stejného běhu. Neúplný přenos nepřepínejte.
 
 ## Rozložení a návrat

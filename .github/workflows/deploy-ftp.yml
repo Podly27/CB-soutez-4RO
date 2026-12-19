@@ -36,7 +36,7 @@ jobs:
         run: python3 deploy/infinityfree/release.py build "$RUNNER_TEMP/4ro"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: infinityfree-${{ github.sha }}
+          name: infinityfree-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/4ro/*.zip
           if-no-files-found: error
           retention-days: 7
