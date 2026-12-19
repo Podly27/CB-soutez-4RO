@@ -65,7 +65,8 @@ if __name__ == '__main__':
     mode = parser.parse_args().mode
     env = os.environ
     require(env['FTP_SERVER_DIR'].strip('/') == 'htdocs', 'Unexpected web root')
-    release = release_name(env['GITHUB_SHA'], env['GITHUB_RUN_ID'], env['GITHUB_RUN_ATTEMPT'])
+    # Retrying a check increments GITHUB_RUN_ATTEMPT without publishing a ZIP.
+    release = release_name(env['GITHUB_SHA'], env['GITHUB_RUN_ID'], env['PUBLISHED_ATTEMPT'])
     client = Transfer(lambda: connect_ftps(env), time.sleep)
     try:
         if mode == 'prepare':

@@ -22,9 +22,15 @@ Po úspěšném přenosu a přepnutí spustí GitHub samostatný Chrome bez osob
 - **Nízké skóre** – pokud Google rozpozná token pro správný web a akci, ale skóre nedosáhne prahu, aplikace prázdný formulář odmítne s hlavičkou `X-4RO-Recaptcha: rejected-score`. Po ověření chybového hlášení workflow vydá varování. Přijetí tokenu ověřte v běžném prohlížeči odesláním prázdného formuláře jako host. Mají se zobrazit čtyři chyby povinných polí.
 - **Neúspěch** – chybějící potvrzení označí běh jako neúspěšný. Vydání zůstává aktivní. Google může odmítnout automatizovaný prohlížeč. Ověřte uvedenou funkci v běžném prohlížeči. Automatický návrat zůstává navázaný na interní kontrolu aplikace při přepnutí.
 
+### Opakování kontroly bez nového nasazení
+
+Po úspěšném nasazení běží úlohy `guest` a `Google login (release attempt …)` souběžně. Pokud kontrola reCAPTCHA selže, dokončete přihlášení správce ve stejném běhu. Chyba hosta zůstane ve výsledku viditelná. Samotné varování o nízkém skóre běh nezastaví.
+
+Pokud selhala jen kontrola hosta, v GitHub Actions zvolte **Re-run failed jobs** nebo zopakujte přímo úlohu `guest`. ZIP se znovu nepřenáší, web se nepřepíná a úklid se neopakuje. Kontrola hosta ověřuje právě dostupný web. Při opakování kontroly správce otevřete odkaz z nového kroku **Prepare read-only Google login** nebo znovu spusťte místní skript. Automat ověří, že původní vydání je stále aktivní. Volba **Re-run all jobs** by zopakovala i nasazení.
+
 ### Skutečné přihlášení správce přes Google
 
-Volba `verify_google_login` je ve výchozím stavu zapnutá. Kontrola se spustí jen při `publish=true` po úspěšném přepnutí, úklidu a kontrolách hosta. Pro nasazení bez dostupného prohlížeče správce lze tuto volbu vypnout. Kontroly hosta přesto proběhnou.
+Volba `verify_google_login` je ve výchozím stavu zapnutá. Kontrola se spustí jen při `publish=true` po úspěšném dokončení úlohy `release`. Pro nasazení bez dostupného prohlížeče správce lze tuto volbu vypnout. Kontroly hosta přesto proběhnou.
 
 1. V běžném prohlížeči se přihlaste ke Googlu stávajícím účtem správce 4RO. GitHub Actions nemá přístup k této relaci.
 2. Po spuštění nasazení zkopírujte číslo běhu z konce adresy GitHub Actions. Pro automatické otevření ve výchozím prohlížeči spusťte v místní kopii projektu `python3 deploy/infinityfree/open_google_check.py CISLO_BEHU` s přihlášeným GitHub CLI. Skript pouze sleduje zadaný běh a otevře stránku 4RO při kroku **Wait for read-only Google login**. Druhou možností je otevřít odkaz z výpisu **Prepare read-only Google login** ručně.

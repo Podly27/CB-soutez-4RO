@@ -1,5 +1,6 @@
 """Local opt-in helper. Watches one existing run and opens only the fixed 4RO origin."""
 import json
+import re
 import subprocess
 import sys
 import time
@@ -13,9 +14,10 @@ def target(run, run_id):
             or run['event'] != 'workflow_dispatch' or run['status'] == 'completed'):
         raise SystemExit('Not an active InfinityFree deployment on main.')
     for job in run['jobs']:
-        if job['name'] == 'release' and job['status'] == 'in_progress':
+        published = re.fullmatch(r'Google login \(release attempt ([1-9][0-9]*)\)', job['name'])
+        if published and job['status'] == 'in_progress':
             if any(step['name'] == WAIT_STEP and step['status'] == 'in_progress' for step in job['steps']):
-                return link(release_name(run['headSha'], run_id, run['attempt']))
+                return link(release_name(run['headSha'], run_id, published[1]))
 
 
 if __name__ == '__main__':

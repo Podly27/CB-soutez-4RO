@@ -60,12 +60,19 @@ class CheckTest(unittest.TestCase):
 
     def test_local_helper_opens_only_matching_live_step(self):
         step = dict(name=WAIT_STEP, status='pending')
-        job = dict(name='release', status='in_progress', steps=[step])
+        job = dict(name='Google login (release attempt 1)', status='in_progress', steps=[step])
         run = dict(workflowName='InfinityFree', headBranch='main', event='workflow_dispatch',
                    headSha='abcdef0' + '1'*33, attempt=1, jobs=[job], status='in_progress')
         self.assertIsNone(target(run, '123'))
         step['status'] = 'in_progress'
         self.assertEqual(target(run, '123'), link(NEW))
+        # A check-only retry must still open the original publication.
+        run['attempt'] = 2
+        self.assertEqual(target(run, '123'), link(NEW))
+        job['name'] = 'guest'
+        self.assertIsNone(target(run, '123'))
+        job['name'] = 'Google login (release attempt 2)'
+        self.assertEqual(target(run, '123'), link('releaseabcdef0-123-2'))
         run['headBranch'] = 'other'
         with self.assertRaises(SystemExit):
             target(run, '123')

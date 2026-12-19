@@ -33,6 +33,8 @@ jobs:
   release:
     needs: test
     timeout-minutes: 50
+    outputs:
+      published_attempt: ${{ steps.publish.outputs.attempt }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -62,6 +64,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload ZIP over FTPS, switch, check health and roll back or clean up
+        id: publish
         if: inputs.publish && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           AUTO_CONFIRM: ${{ inputs.auto_confirm }}
@@ -71,14 +74,39 @@ jobs:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
-        run: python3 -u deploy/infinityfree/release.py publish "$RUNNER_TEMP/4ro"
+        run: |
+          python3 -u deploy/infinityfree/release.py publish "$RUNNER_TEMP/4ro"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  # Independent checks can be retried without repeating the ZIP upload or switch.
+  guest:
+    needs: release
+    if: inputs.publish && needs.release.result == 'success' && needs.release.outputs.published_attempt != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm ci --prefix deploy/infinityfree --ignore-scripts --no-audit --no-fund
       - name: Verify live Google sign-in screen and reCAPTCHA as guest
-        if: success() && inputs.publish && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         timeout-minutes: 3
         run: node deploy/infinityfree/check-live.cjs
+
+  google_login:
+    needs: release
+    if: inputs.publish && inputs.verify_google_login && needs.release.result == 'success' && needs.release.outputs.published_attempt != ''
+    name: Google login (release attempt ${{ needs.release.outputs.published_attempt }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    env:
+      PUBLISHED_ATTEMPT: ${{ needs.release.outputs.published_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Prepare read-only Google login
         id: google_prepare
-        if: success() && inputs.publish && inputs.verify_google_login && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         timeout-minutes: 3
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
@@ -89,7 +117,6 @@ jobs:
         run: python3 -Bu deploy/infinityfree/google_check.py prepare
       - name: Wait for read-only Google login
         id: google_wait
-        if: success() && inputs.publish && inputs.verify_google_login && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         timeout-minutes: 12
         env:
           CHECK_DIGEST: ${{ steps.google_prepare.outputs.digest }}
