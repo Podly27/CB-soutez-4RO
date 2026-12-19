@@ -26,6 +26,20 @@ class Diary extends Model
 
     protected $casts = [];
 
+    // Keep imported values intact. Some older records contain notes or a bare www host.
+    public function getDiaryLinkAttribute(): ?string
+    {
+        $url = trim((string) $this->diary_url);
+        if (str_starts_with(strtolower($url), 'www.')) {
+            $url = 'https://'.$url;
+        }
+        if (! preg_match('~^https?://~i', $url) || strpbrk($url, "<>\"'\\") !== false) {
+            return null;
+        }
+
+        return filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : null;
+    }
+
     public function category()
     {
         return $this->belongsTo(Category::class);

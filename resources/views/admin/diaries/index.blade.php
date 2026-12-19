@@ -76,8 +76,8 @@
                                     <td>{{ $diary->score_points }}</td>
                                     <td>{{ $diary->email }}</td>
                                     <td>
-                                        @if ($diary->diary_url)
-                                            <a href="{{ $diary->diary_url }}" target="_blank" rel="noopener">{{ __('Odkaz') }}</a>
+                                        @if ($diary->diary_link)
+                                            <a href="{{ $diary->diary_link }}" target="_blank" rel="noopener">{{ __('Odkaz') }}</a>
                                         @else
                                             -
                                         @endif
