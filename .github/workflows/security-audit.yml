@@ -22,7 +22,7 @@ jobs:
       - name: Composer audit
         run: |
           docker compose build --build-arg PHP_IMAGE_TAG=8.3-fpm-alpine3.19 lumen
-          docker compose run --rm --entrypoint composer lumen audit
+          docker compose run --rm --entrypoint composer lumen audit --locked
       - name: Clean up
         run: |
           docker compose down --rmi all -v --remove-orphans
