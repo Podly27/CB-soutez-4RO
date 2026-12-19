@@ -218,8 +218,7 @@ class LoginController extends Controller
             return $redirect;
         }
         Session::put('redirectUrlAfterLogin', request()->header('referer'));
-        $this->clearOauthLastError();
-
+        // Opening the login page must preserve diagnostics until the actual callback.
         try {
             return $this->socialiteDriver($provider)->redirect();
         } catch (\Throwable $e) {

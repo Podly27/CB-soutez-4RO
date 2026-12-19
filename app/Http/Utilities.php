@@ -15,8 +15,10 @@ use App\Exceptions\ForbiddenException;
 use App\Models\Contest;
 
 class Utilities {
-    public static function checkRecaptcha()
+    public static function checkRecaptcha(bool &$verified = false)
     {
+        // A permitted skip is different from a token accepted by Google.
+        $verified = false;
         // FIXME: Workaround due to some mocking issues in PHPUnit when unit testing
         if (config('app.env') == 'testing') {
             return true;
@@ -42,6 +44,7 @@ class Utilities {
 
         if ($projectId !== '' && $apiKey !== '') {
             self::verifyRecaptchaEnterprise($token, $projectId, $apiKey);
+            $verified = true;
             return true;
         }
 
@@ -57,6 +60,7 @@ class Utilities {
             throw new ForbiddenException();
         }
 
+        $verified = true;
         return true;
     }
 

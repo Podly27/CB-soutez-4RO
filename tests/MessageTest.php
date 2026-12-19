@@ -30,11 +30,48 @@ class MessageTest extends TestCase
     public function testMessageFormMissingData()
     {
         $response = $this->post('/message', [ '_csrf' => $this->csrfToken ]);
+        $response->assertHeaderMissing('X-4RO-Recaptcha');
         $response = $this->get('/');
         $response->assertSeeText('Pole name je vyžadováno.');
         $response->assertSeeText('Pole email je vyžadováno.');
         $response->assertSeeText('Pole subject je vyžadováno.');
         $response->assertSeeText('Pole message je vyžadováno.');
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function testEmptyContactReportsOnlyVerifiedCaptcha(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config([
+            'app.env' => 'production',
+            'ctvero.recaptchaSiteKey' => 'fixture',
+            'ctvero.recaptchaSecret' => 'fixture',
+            'ctvero.recaptchaEnterpriseProjectId' => '',
+            'ctvero.recaptchaEnterpriseApiKey' => '',
+        ]);
+        $captcha = Mockery::mock('overload:ReCaptcha\ReCaptcha');
+        $captcha->shouldReceive('setScoreThreshold')->andReturnSelf();
+        $captcha->shouldReceive('verify')->with('test-token', Mockery::any())->andReturnSelf();
+        $captcha->shouldReceive('isSuccess')->andReturnTrue();
+        $this->post('/message', ['_csrf' => $this->csrfToken, 'g-recaptcha-response' => 'test-token'])
+            ->assertRedirect('/')
+            ->assertHeader('X-4RO-Recaptcha', 'verified')
+            ->assertSessionHas('messageErrors', fn ($errors) => count($errors) === 4);
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
+    public function testSkippedCaptchaCannotReportSuccess(): void
+    {
+        config([
+            'app.env' => 'production',
+            'ctvero.recaptchaSiteKey' => 'fixture',
+            'ctvero.recaptchaSecret' => '',
+            'ctvero.recaptchaEnterpriseProjectId' => '',
+            'ctvero.recaptchaEnterpriseApiKey' => '',
+        ]);
+        $this->post('/message', ['_csrf' => $this->csrfToken, 'g-recaptcha-response' => 'test-token'])
+            ->assertHeaderMissing('X-4RO-Recaptcha');
     }
 
     public function testMessageFormWrongMail()

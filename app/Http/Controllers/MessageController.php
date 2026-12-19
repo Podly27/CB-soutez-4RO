@@ -17,7 +17,8 @@ class MessageController extends Controller
     {
         try {
             Utilities::validateCsrfToken();
-            if (! Utilities::checkRecaptcha()) {
+            $verified = false;
+            if (! Utilities::checkRecaptcha($verified)) {
                 Session::flash('messageErrors', [__('Captcha není nastavena')]);
                 return redirect(route('index'));
             }
@@ -36,7 +37,11 @@ class MessageController extends Controller
 
             if ($validator->fails()) {
                 Session::flash('messageErrors', $validator->errors()->all());
-                return redirect(route('index'));
+                $response = redirect(route('index'));
+                if ($verified && $request->isNotFilled(['name', 'email', 'subject', 'message'])) {
+                    $response->header('X-4RO-Recaptcha', 'verified');
+                }
+                return $response;
             }
 
             $payload = [

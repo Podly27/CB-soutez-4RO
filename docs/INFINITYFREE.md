@@ -11,7 +11,15 @@ Zápis do `main` sám nic nenasazuje. Spusťte **Actions → InfinityFree → Ru
 3. Ponechte zapnuté `auto_confirm` (výchozí volba). Po přenosu GitHub spustí Chrome v samostatné relaci. Na dočasné stránce 4RO ověří adresu, identifikátor vydání a náhodný kód formuláře. Potvrdí rozbalení a ponechá stránku otevřenou až do ukončení kontroly. Pokud se v logu objeví `Manual confirmation required`, pokračujte podle oddílu **Ruční potvrzení**.
 4. PHP zpracuje soubory po dávkách v nové chráněné složce. Ověří SHA-256 archivu a seznamu a ve druhém průchodu znovu přečte a ověří každý rozbalený soubor. Stránka nepřijímá vlastní archivy ani cesty a nemůže přepnout web. Ověření souborů ještě neznamená dokončené nasazení.
 5. GitHub zkontroluje nový vstupní soubor, aktuálnost `main` a nezměněný živý vstupní soubor. Pak přejmenuje připravený soubor na `public/index.php`, ověří jeho obsah a potvrdí přepnutí dočasné stránce. Ta automaticky ověří aplikaci a provede úklid. GitHub zaznamená výsledek, odstraní pomocné soubory a dočasnou stránku. Vyčkejte na výsledek v Actions.
-6. Ověřte [stav aplikace](https://4ro.infinityfreeapp.com/health), úvodní stránku, výsledky, profil a administraci. Vyzkoušejte přihlášení Google a reCAPTCHA jako host. Prázdný kontakt musí po ověření vrátit chyby povinných polí bez odeslání e-mailu.
+6. Zkontrolujte výsledek kroku **Verify live Google sign-in screen and reCAPTCHA as guest**. Pro úplnou kontrolu účtu vyzkoušejte přihlášení správce, profil a administraci. Ověřte také [stav aplikace](https://4ro.infinityfreeapp.com/health) a výsledky.
+
+### Kontroly Googlu a reCAPTCHA po nasazení
+
+Po úspěšném přenosu a přepnutí spustí GitHub samostatný Chrome bez osobního profilu a bez přihlašovacích údajů FTPS. Kontroly probíhají i při ručním potvrzení ZIPu. S vypnutým `publish` se zkouší jen místní simulace s testovacími hodnotami.
+
+- **Google** – kontrola najde odkaz na `/login/google`, ověří přesměrování přes `/auth/google`, doménu Googlu, identifikátor klienta, parametry OAuth včetně `state` a přesnou adresu `https://4ro.infinityfreeapp.com/auth/google/callback`. Vyžaduje zobrazení přihlašovacího pole na Googlu. Nezadává e-mail, heslo ani souhlas. Návrat uživatele a přihlášení existujícího účtu ověřuje před nasazením `AuthTest` se simulovanou odpovědí Googlu v dočasné databázi.
+- **reCAPTCHA** – prohlížeč jako host jednou odešle prázdný kontakt s tokenem reCAPTCHA a oběma tokeny CSRF. Vyplněné nebo neočekávané položky zablokuje. Aplikace vrátí hlavičku `X-4RO-Recaptcha: verified` jen při ověřeném tokenu a prázdných polích. Kontrola vyžaduje i čtyři chyby povinných polí. Tím skončí zpracování před odesláním e-mailu nebo uložením zprávy.
+- **Neúspěch** – chybějící potvrzení označí běh jako neúspěšný. Vydání zůstává aktivní. Google může odmítnout automatizovaný prohlížeč nebo přidělit nízké skóre. Ověřte uvedenou funkci v běžném prohlížeči. Automatický návrat zůstává navázaný na interní kontrolu aplikace při přepnutí.
 
 ### Jak funguje automatické potvrzení
 
