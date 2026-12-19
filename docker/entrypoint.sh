@@ -2,6 +2,10 @@
 
 set -ex
 
+if [ "${CTVERO_DEPLOY_PROD:-}" != "true" ]; then
+    php docker/init-local.php
+fi
+
 # Check PHP version
 php -v
 

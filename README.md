@@ -13,6 +13,12 @@ Providing you have `docker` and `docker-compose` installed, clone the repository
 UID_GID="$(id -u):$(id -g)" docker-compose up db lumen
 ```
 
+On first start Docker runs `php docker/init-local.php` to create a private
+`.env` from `.env.example` with fresh local application and admin keys.
+Run the same command for a new checkout without Docker. Existing files are
+left untouched. Keep local credentials out of Git. reCAPTCHA is off locally
+unless you configure your own development keys. Never deploy this file.
+
 Then check your browser at <http://localhost:8000>.
 
 In a separate console tab/window, you may attach to the running containers and perform various actions:
