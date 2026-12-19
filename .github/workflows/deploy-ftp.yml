@@ -7,6 +7,11 @@ on:
         type: boolean
         default: false
         required: true
+      verify_google_login:
+        description: Verify real Google admin login (open the check link in your browser within 10 minutes)
+        type: boolean
+        default: true
+        required: true
       auto_confirm:
         description: Confirm extraction in Chrome automatically (disable for manual confirmation)
         type: boolean
@@ -27,7 +32,7 @@ jobs:
 
   release:
     needs: test
-    timeout-minutes: 35
+    timeout-minutes: 50
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -44,6 +49,7 @@ jobs:
         run: |
           npm ci --prefix deploy/infinityfree --ignore-scripts --no-audit --no-fund
           node --test deploy/infinityfree/test-live.cjs
+          python3 -B deploy/infinityfree/test_google_check.py
       - name: Test browser confirmation on loopback only
         if: inputs.auto_confirm
         run: python3 -B deploy/infinityfree/test_browser.py -v
@@ -70,3 +76,26 @@ jobs:
         if: success() && inputs.publish && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         timeout-minutes: 3
         run: node deploy/infinityfree/check-live.cjs
+      - name: Prepare read-only Google login
+        id: google_prepare
+        if: success() && inputs.publish && inputs.verify_google_login && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        timeout-minutes: 3
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT || '21' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
+        run: python3 -Bu deploy/infinityfree/google_check.py prepare
+      - name: Wait for read-only Google login
+        id: google_wait
+        if: success() && inputs.publish && inputs.verify_google_login && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        timeout-minutes: 12
+        env:
+          CHECK_DIGEST: ${{ steps.google_prepare.outputs.digest }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT || '21' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
+        run: python3 -Bu deploy/infinityfree/google_check.py wait

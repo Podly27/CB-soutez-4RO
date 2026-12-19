@@ -11,7 +11,7 @@ Zápis do `main` sám nic nenasazuje. Spusťte **Actions → InfinityFree → Ru
 3. Ponechte zapnuté `auto_confirm` (výchozí volba). Po přenosu GitHub spustí Chrome v samostatné relaci. Na dočasné stránce 4RO ověří adresu, identifikátor vydání a náhodný kód formuláře. Potvrdí rozbalení a ponechá stránku otevřenou až do ukončení kontroly. Pokud se v logu objeví `Manual confirmation required`, pokračujte podle oddílu **Ruční potvrzení**.
 4. PHP zpracuje soubory po dávkách v nové chráněné složce. Ověří SHA-256 archivu a seznamu a ve druhém průchodu znovu přečte a ověří každý rozbalený soubor. Stránka nepřijímá vlastní archivy ani cesty a nemůže přepnout web. Ověření souborů ještě neznamená dokončené nasazení.
 5. GitHub zkontroluje nový vstupní soubor, aktuálnost `main` a nezměněný živý vstupní soubor. Pak přejmenuje připravený soubor na `public/index.php`, ověří jeho obsah a potvrdí přepnutí dočasné stránce. Ta automaticky ověří aplikaci a provede úklid. GitHub zaznamená výsledek, odstraní pomocné soubory a dočasnou stránku. Vyčkejte na výsledek v Actions.
-6. Zkontrolujte výsledek kroku **Verify live Google sign-in screen and reCAPTCHA as guest**. Pro úplnou kontrolu účtu vyzkoušejte přihlášení správce, profil a administraci. Ověřte také [stav aplikace](https://4ro.infinityfreeapp.com/health) a výsledky.
+6. Zkontrolujte výsledek kroku **Verify live Google sign-in screen and reCAPTCHA as guest**. Při zapnutém `verify_google_login` dokončete také kontrolu správce popsanou níže. Ověřte také [stav aplikace](https://4ro.infinityfreeapp.com/health) a výsledky.
 
 ### Kontroly Googlu a reCAPTCHA po nasazení
 
@@ -21,6 +21,19 @@ Po úspěšném přenosu a přepnutí spustí GitHub samostatný Chrome bez osob
 - **reCAPTCHA** – prohlížeč jako host jednou odešle prázdný kontakt s tokenem reCAPTCHA a oběma tokeny CSRF. Vyplněné nebo neočekávané položky zablokuje. Aplikace vrátí hlavičku `X-4RO-Recaptcha: verified` jen při ověřeném tokenu a prázdných polích. Kontrola vyžaduje i čtyři chyby povinných polí. Tím skončí zpracování před odesláním e-mailu nebo uložením zprávy.
 - **Nízké skóre** – pokud Google rozpozná token pro správný web a akci, ale skóre nedosáhne prahu, aplikace prázdný formulář odmítne s hlavičkou `X-4RO-Recaptcha: rejected-score`. Po ověření chybového hlášení workflow vydá varování. Přijetí tokenu ověřte v běžném prohlížeči odesláním prázdného formuláře jako host. Mají se zobrazit čtyři chyby povinných polí.
 - **Neúspěch** – chybějící potvrzení označí běh jako neúspěšný. Vydání zůstává aktivní. Google může odmítnout automatizovaný prohlížeč. Ověřte uvedenou funkci v běžném prohlížeči. Automatický návrat zůstává navázaný na interní kontrolu aplikace při přepnutí.
+
+### Skutečné přihlášení správce přes Google
+
+Volba `verify_google_login` je ve výchozím stavu zapnutá. Kontrola se spustí jen při `publish=true` po úspěšném přepnutí, úklidu a kontrolách hosta. Pro nasazení bez dostupného prohlížeče správce lze tuto volbu vypnout. Kontroly hosta přesto proběhnou.
+
+1. V běžném prohlížeči se přihlaste ke Googlu stávajícím účtem správce 4RO. GitHub Actions nemá přístup k této relaci.
+2. Po spuštění nasazení zkopírujte číslo běhu z konce adresy GitHub Actions. Pro automatické otevření ve výchozím prohlížeči spusťte v místní kopii projektu `python3 deploy/infinityfree/open_google_check.py CISLO_BEHU` s přihlášeným GitHub CLI. Skript pouze sleduje zadaný běh a otevře stránku 4RO při kroku **Wait for read-only Google login**. Druhou možností je otevřít odkaz z výpisu **Prepare read-only Google login** ručně.
+3. Pokud Google požádá o výběr účtu nebo souhlas, dokončete jej do deseti minut od přípravy kontroly. Do GitHubu nevkládejte heslo, kód, token ani cookies. Při výběru nesprávného účtu můžete do vypršení platnosti znovu otevřít stejný odkaz.
+4. Výsledek vyhodnotí GitHub automaticky. Chybějící potvrzení, nesprávné vydání nebo vypršení času znamenají chybu kontroly. Aktivní vydání zůstane na webu. Samotné zobrazení přihlašovací obrazovky nestačí.
+
+Laravel používá oddělenou souborovou relaci a stejnou adresu návratu jako běžné přihlášení. Pro každý požadavek kontroly nejdřív nastaví a ověří databázové spojení jen pro čtení a povolí jen dotazy SELECT. Socialite ověří stav OAuth a vymění autorizační kód u Googlu. Aplikace načte již propojený účet podle identifikátoru Googlu, i když se změnil e-mail. Nevytváří uživatele ani nepřepisuje profil. Po přihlášení ověří v dalším požadavku běžnou kontrolu oprávnění správce a zruší testovací relaci.
+
+GitHub kontroluje přes FTPS shodu aktivního vydání a jednorázového potvrzení v chráněném souboru `.4ro-google-check`. Ten neobsahuje údaje účtu ani tokeny Googlu. Po čekání se odstraní. Při přerušení běhu platnost výzvy vyprší a soubor může odstranit úklid starého vydání.
 
 ### Jak funguje automatické potvrzení
 

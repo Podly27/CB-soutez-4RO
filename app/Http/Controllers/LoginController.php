@@ -11,6 +11,7 @@ use Illuminate\Database\QueryException;
 
 use App\Exceptions\AppException;
 use App\Http\Utilities;
+use App\Http\Middleware\GoogleLoginCheck;
 use App\Models\User;
 use App\Models\UserProvider;
 
@@ -240,6 +241,11 @@ class LoginController extends Controller
         return $this->loginFlow($provider);
     }
 
+    private function linkedUser(string $provider, string $uid): ?User
+    {
+        return UserProvider::where('provider', $provider)->where('provider_uid', $uid)->first()?->user;
+    }
+
     private function callbackFlow(string $provider)
     {
         if ($this->shouldRedirectFromLoginRoute()) {
@@ -267,11 +273,7 @@ class LoginController extends Controller
         $placeholderEmail = $email ? null : ('x_' . $providerUid . '@users.local');
         $usedPlaceholderEmail = false;
 
-        $providerMatch = UserProvider::where('provider', $provider)
-            ->where('provider_uid', $providerUid)
-            ->first();
-
-        $user = $providerMatch ? $providerMatch->user : null;
+        $user = $this->linkedUser($provider, $providerUid);
         if (! $user && $email) {
             $user = User::where('email', $email)->first();
         }
@@ -362,8 +364,55 @@ class LoginController extends Controller
         return $this->login('google');
     }
 
+    public function startGoogleCheck(string $release)
+    {
+        $ticket = request()->attributes->get('googleCheck');
+        abort_unless(is_string($ticket), 404);
+        Session::invalidate();
+        $state = GoogleLoginCheck::PREFIX.Str::random(48);
+        $redirect = $this->socialiteDriver('google')->with(['state' => $state])->redirect();
+        Session::put(['state' => $state, 'checkTicket' => $ticket]);
+        return $redirect;
+    }
+
+    private function checkGoogleCallback(string $ticket)
+    {
+        abort_unless(Session::pull('checkTicket') === $ticket, 403);
+        try {
+            // Socialite checks state and exchanges the actual authorization code.
+            $google = $this->socialiteDriver('google')->user();
+        } catch (\Throwable) {
+            return response('Google verification failed.', 403);
+        }
+        $uid = (string) $google->getId();
+        abort_if($uid === '', 403);
+        $user = $this->linkedUser('google', $uid);
+        // Never create a user, link by email, update the avatar or issue a remember token.
+        abort_unless($user && Utilities::isAdmin($user->email), 403);
+        Auth::login($user);
+        Session::put('checkPassed', $ticket);
+        return redirect()->route('googleCheckFinish', ['release' => explode(':', $ticket)[0]]);
+    }
+
+    public function finishGoogleCheck(string $release)
+    {
+        // The admin middleware has reloaded the authenticated user on a new request.
+        $ticket = request()->attributes->get('googleCheck');
+        abort_unless(is_string($ticket) && Session::pull('checkPassed') === $ticket, 403);
+        Session::invalidate();
+        $file = base_path('.4ro-google-check');
+        abort_unless(is_file($file) && ! is_link($file) && file_get_contents($file) === $ticket, 409);
+        $proof = 'ok:'.$ticket;
+        abort_unless(file_put_contents($file, $proof, LOCK_EX) === strlen($proof), 503);
+        return response('4RO Google login and admin access verified. Check session ended.');
+    }
+
     public function loginGoogleCallback()
     {
+        $ticket = request()->attributes->get('googleCheck');
+        if (is_string($ticket)) {
+            return $this->checkGoogleCallback($ticket);
+        }
         return $this->callback('google');
     }
 

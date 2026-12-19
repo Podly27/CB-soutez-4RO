@@ -46,7 +46,7 @@ function removalPlan(string $name): ?array {
         if (($inventory['release'] ?? '') !== $name || !is_array($inventory['files'] ?? null)) return null;
         $allowed = array_fill_keys($inventory['files'], true);
     }
-    $temporary = ['.4ro-release.json', '.4ro-healthy', 'progress.txt', 'progress.txt.tmp',
+    $temporary = ['.4ro-google-check', '.4ro-release.json', '.4ro-healthy', 'progress.txt', 'progress.txt.tmp',
         'unpack.lock', 'application.zip', 'manifest.json', 'prepare.php', 'next.php', 'rollback.php', 'switched.txt'];
     $files = [];
     $paths = [];

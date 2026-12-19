@@ -16,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         Route::middleware('web')->namespace('App\Http\Controllers')->group(base_path('routes/web.php'));
     })
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->web(append: [ClientLocale::class], replace: [
+        $middleware->web(prepend: [\App\Http\Middleware\GoogleLoginCheck::class], append: [ClientLocale::class], replace: [
             Illuminate\Cookie\Middleware\EncryptCookies::class => EncryptCookiesWithDebugBypass::class,
             Illuminate\View\Middleware\ShareErrorsFromSession::class => ShareErrorsFromSessionWithDebugBypass::class,
         ]);

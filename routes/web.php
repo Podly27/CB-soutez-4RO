@@ -506,6 +506,15 @@ $router->get('/lang/{lang}', [
 ]);
 
 // Login & logout
+$router->get('/auth/google/check/{release}', [
+    'as' => 'googleCheckStart',
+    'uses' => 'LoginController@startGoogleCheck',
+]);
+$router->get('/auth/google/check/{release}/finish', [
+    'as' => 'googleCheckFinish',
+    'middleware' => 'admin',
+    'uses' => 'LoginController@finishGoogleCheck',
+]);
 $router->get('/auth/google', [
     'as' => 'authGoogle',
     'uses' => 'LoginController@loginGoogle',
