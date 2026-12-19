@@ -198,9 +198,18 @@ class BasicTest extends TestCase
         config([ 'app.env' => 'production' ]);
         $this->get('/');
         $csrf = (new \DiDom\Document($this->response->getContent()))->first('input[name=_csrf]')->value;
-        $this->post('/message', ['_csrf' => $csrf]);
+        $this->response->assertSee('recaptcha/api.js?render=test-site-key');
+        $this->response->assertSee('data-form="contact-form"', false);
+        $this->post('/message', [
+            '_csrf' => $csrf,
+            'name' => 'Test',
+            'email' => 'test@example.test',
+            'subject' => 'Missing token',
+            'message' => 'Test',
+        ]);
         $this->seeStatusCode(302);
-        $this->assertNotEmpty($this->app['session.store']->get('messageErrors'));
+        $this->assertSame(['Zprávu se nepodařilo odeslat, zkuste to prosím později.'],
+            $this->app['session.store']->get('messageErrors'));
         config([ 'app.env' => $originalConfig ]);
     }
 

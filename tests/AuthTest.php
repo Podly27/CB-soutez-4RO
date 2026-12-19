@@ -58,6 +58,35 @@ class AuthTest extends TestCase
             $this->app['session.store']->get('errors')[0]);
     }
 
+    public function testGoogleCallbackSignsInExistingUser()
+    {
+        $user = User::factory()->create();
+        $this->usersToDelete[] = $user->id;
+        $profile = (new \Laravel\Socialite\Two\User)->map([
+            'id' => 'fake-google-'.$user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'avatar' => 'https://example.test/avatar.png',
+        ]);
+        $driver = Mockery::mock(\Laravel\Socialite\Contracts\Provider::class);
+        $driver->shouldReceive('user')->once()->andReturn($profile);
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()
+            ->with('google')->andReturn($driver);
+
+        try {
+            $this->get('/auth/google/callback');
+            $this->seeStatusCode(302);
+            $this->assertSame($user->id, Auth::id());
+            $this->seeInDatabase('user_provider', [
+                'user_id' => $user->id,
+                'provider' => 'google',
+                'provider_uid' => $profile->getId(),
+            ]);
+        } finally {
+            $user->providers()->delete();
+        }
+    }
+
     public function testUnsupportedAuthProvider()
     {
         $this->get('/login/unsupported/callback');

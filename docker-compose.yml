@@ -19,6 +19,7 @@ services:
       - 8000:8000
     environment:
       - GITHUB_ACTIONS
+      - VNU_URL=http://validator:8888
     volumes:
       - .:/var/www/html
     command: /entrypoint.sh
@@ -45,6 +46,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 100
+
+  validator:
+    profiles: [test]
+    image: ghcr.io/validator/validator@sha256:337fe2ca0a192bc888ab8c06da6780c70b8cc0fa759d8c41e8601b7de67e3cdb
 
   deploy-prod:
     user: ${UID_GID}

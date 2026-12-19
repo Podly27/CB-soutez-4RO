@@ -29,6 +29,9 @@ jobs:
           php -r "require 'bootstrap/app.php'; echo \"boot ok\n\";"
 
   test:
+    strategy:
+      matrix:
+        php: ['8.2', '8.3']
     runs-on: ubuntu-latest
     services:
       db:
@@ -51,7 +54,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ matrix.php }}
           extensions: pdo_mysql, mbstring, dom, curl
           coverage: none
       - run: php docker/init-local.php
