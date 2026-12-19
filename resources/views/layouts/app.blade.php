@@ -189,7 +189,7 @@
                     @foreach ($headerImages as $imageId => $caption)
                     <div class="tm-img-slider-item">
                         <p class="tm-slider-caption">{{ __($caption) }}</p>
-                        <img data-lazy="/static/img/gallery-img-{{ $imageId }}.jpg" alt="{{ __($caption) }}" class="tm-slider-img">
+                        <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-lazy="/static/img/gallery-img-{{ $imageId }}.jpg" alt="{{ __($caption) }}" class="tm-slider-img">
                     </div>
                     @endforeach
                 </div>

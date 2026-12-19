@@ -13,7 +13,7 @@ if [[ "$CTVERO_DEPLOY_PROD" == "true" ]]
 then
     # Decrypt .env, install Lumen, upload content to the FTP and migrate DB via HTTP request
     # Clean up the tree from artifacts of previous (unsuccessful) runs
-    rm -rf composer.lock deploy-prod-files/.env vendor/
+    rm -rf deploy-prod-files/.env vendor/
     # Do NOT expose more than necessary!
     set +x
     [ -z "$CTVERO_DEPLOY_PROD_SECRET" ] && exit 1
@@ -42,21 +42,12 @@ then
     [[ "`curl -sH "X-Ctvero-API-Admin-Secret: $CTVERO_API_ADMIN_SECRET" ${APP_URL/http:/https:}/api/v0/app/migrate`" -eq "0" ]]
     # Clean up the tree from deployment artifacts (expose this action)
     set -x
-    rm -rf composer.lock deploy-prod-files/.env vendor/
+    rm -rf deploy-prod-files/.env vendor/
 elif [[ "$GITHUB_ACTIONS" == "true" ]]
 then
-    # Install Lumen, migrate DB, start Lumen (background), run tests and exit
-    composer install
+    composer install --no-interaction
     php artisan migrate
-    php -S lumen:8000 -t public &
-    set +e
-    while true
-    do
-        curl -fs lumen:8000 > /dev/null
-        [ $? -eq 0 ] && break
-        sleep 1
-    done
-    vendor/bin/phpunit -v
+    exec vendor/bin/phpunit --fail-on-skipped --fail-on-risky
 else
     # Install Lumen, migrate DB, start Lumen (foreground) and keep running
     composer install

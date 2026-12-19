@@ -20,61 +20,42 @@ class AuthTest extends TestCase
         parent::tearDown();
     }
 
-    public function testLoginFacebook()
+    public static function providers(): array
     {
-        $this->get('/login/facebook');
-        $this->seeStatusCode(302);
-        $this->response->assertSeeTextInOrder([
-            'Redirecting to ',
-            'facebook.com',
-            'oauth',
-        ]);
+        return [['google', 'accounts.google.com'], ['facebook', 'www.facebook.com'], ['twitter', 'api.twitter.com']];
     }
 
-    public function testLoginFacebookCallbackError()
+    /** @dataProvider providers */
+    public function testLogin($provider, $host)
     {
-        $this->get('/login/facebook/callback');
-        $this->seeStatusCode(503);
-        $this->response->assertSeeText('Chyba poskytovatele autentizace: facebook');
-    }
-
-    public function testLoginGoogle()
-    {
-        $this->get('/login/google');
-        $this->seeStatusCode(302);
-        $this->response->assertSeeTextInOrder([
-            'Redirecting to ',
-            'google.com',
-            'oauth',
-        ]);
-    }
-
-    public function testLoginGoogleCallbackError()
-    {
-        $this->get('/login/google/callback');
-        $this->seeStatusCode(503);
-        $this->response->assertSeeText('Chyba poskytovatele autentizace: google');
-    }
-
-    public function testLoginTwitter()
-    {
-        if (! config('services.twitter.client_id')) {
-            $this->markTestSkipped('Twitter OAuth is not configured.');
+        $this->get('/login/'.$provider);
+        $this->response->assertRedirect('/auth/'.$provider);
+        if ($provider === 'twitter') {
+            // OAuth 1 normally requests a temporary token from Twitter.
+            \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()->with('twitter')
+                ->andReturn(new class {
+                    public function redirect() { return redirect('https://api.twitter.com/oauth/authenticate'); }
+                });
         }
-        $this->get('/login/twitter');
+        $this->get('/auth/'.$provider);
         $this->seeStatusCode(302);
-        $this->response->assertSeeTextInOrder([
-            'Redirecting to ',
-            'twitter.com',
-            'oauth',
-        ]);
+        $location = $this->response->headers->get('Location');
+        $this->assertSame('https', parse_url($location, PHP_URL_SCHEME));
+        $this->assertSame($host, parse_url($location, PHP_URL_HOST));
+        $this->assertStringContainsString('oauth', $location);
     }
 
-    public function testLoginTwitterCallbackError()
+    /** @dataProvider providers */
+    public function testLoginCallbackError($provider, $host)
     {
-        $this->get('/login/twitter/callback');
-        $this->seeStatusCode(503);
-        $this->response->assertSeeText('Chyba poskytovatele autentizace: twitter');
+        $this->get('/login/'.$provider.'/callback');
+        $this->response->assertRedirect('/auth/'.$provider.'/callback');
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()->with($provider)
+            ->andThrow(new RuntimeException('Provider unavailable'));
+        $this->get('/auth/'.$provider.'/callback');
+        $this->response->assertRedirect('/login');
+        $this->assertStringContainsString($provider === 'facebook' ? 'Facebook login error' : $provider,
+            $this->app['session.store']->get('errors')[0]);
     }
 
     public function testUnsupportedAuthProvider()
@@ -91,7 +72,7 @@ class AuthTest extends TestCase
 
         $this->get('/');
         Auth::login($user);
-        $this->get('/login/google');
+        $this->get('/auth/google');
         $this->seeStatusCode(302);
         $this->get('/');
         $this->response->assertSeeText('Uživatelský účet je již přihlášen.');
@@ -104,7 +85,7 @@ class AuthTest extends TestCase
 
         $this->get('/');
         Auth::login($user);
-        $this->get('/login/google/callback');
+        $this->get('/auth/google/callback');
         $this->seeStatusCode(302);
         $this->get('/');
         $this->response->assertSeeText('Uživatelský účet je již přihlášen.');

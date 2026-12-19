@@ -17,8 +17,8 @@ class QthLongitudeLatitude extends Migration
     public function up()
     {
         Schema::table('diary', function (Blueprint $table) {
-            $table->float('qth_locator_lon', 9, 6)->after('qth_locator');
-            $table->float('qth_locator_lat', 9, 6)->after('qth_locator_lon');
+            $table->decimal('qth_locator_lon', 9, 6)->after('qth_locator');
+            $table->decimal('qth_locator_lat', 9, 6)->after('qth_locator_lon');
         });
 
         foreach (Diary::all() as $diary) {

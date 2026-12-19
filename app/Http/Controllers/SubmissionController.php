@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use DiDom\Document;
+use App\Services\DiaryDocumentLoader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
@@ -34,7 +34,7 @@ class SubmissionController extends Controller
 
     public function processCbdxCz()
     {
-        $doc = new Document($this->diaryUrl, true);
+        $doc = app(DiaryDocumentLoader::class)->load($this->diaryUrl);
         if ($doc->first('table tr:nth-child(1) td')->text() == 'Název expedice') {
             $this->callSign = preg_replace('|^\s+|u', '', $doc->first('table tr:nth-child(1) td:nth-child(2)')->text());
             $this->callSign = trim($this->callSign);
@@ -57,7 +57,7 @@ class SubmissionController extends Controller
 
     public function processCbpmrCz()
     {
-        $doc = new Document($this->diaryUrl, true, 'ISO-8859-2');
+        $doc = app(DiaryDocumentLoader::class)->load($this->diaryUrl, 'ISO-8859-2');
         if ($doc->first('table.tbl tr:nth-child(5) td')->text() == 'Volačka') {
             $this->callSign = trim($doc->first('table.tbl tr:nth-child(5) td:nth-child(2)')->text());
         }
