@@ -10,6 +10,8 @@
         </testsuite>
     </testsuites>
     <php>
+        <!-- Exercise missing-token checks without contacting Google. -->
+        <env name="CTVERO_RECAPTCHA_SITE_KEY" value="test-site-key"/>
         <env name="APP_ENV" value="testing"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

@@ -16,6 +16,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
+      - run: php docker/init-local.php
       - name: Install dependencies (no-dev)
         run: composer install --no-dev --prefer-dist --optimize-autoloader
       - name: Smoke test Lumen bootstrap
