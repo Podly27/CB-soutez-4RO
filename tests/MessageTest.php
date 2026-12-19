@@ -61,6 +61,45 @@ class MessageTest extends TestCase
         \Illuminate\Support\Facades\Mail::assertNothingSent();
     }
 
+    public static function captchaRejections(): array
+    {
+        return [
+            [['score-threshold-not-met'], 'submit', true],
+            [['score-threshold-not-met', 'invalid-input-response'], 'submit', false],
+            [['score-threshold-not-met'], 'other', false],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    #[\PHPUnit\Framework\Attributes\DataProvider('captchaRejections')]
+    public function testOnlyConfirmedLowScoreIsReported(array $errors, string $action, bool $confirmed): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config([
+            'app.env' => 'production',
+            'ctvero.recaptchaSiteKey' => 'fixture',
+            'ctvero.recaptchaSecret' => 'fixture',
+            'ctvero.recaptchaScoreThreshold' => 0.5,
+            'ctvero.recaptchaEnterpriseProjectId' => '',
+            'ctvero.recaptchaEnterpriseApiKey' => '',
+        ]);
+        $captcha = Mockery::mock('overload:ReCaptcha\ReCaptcha');
+        $captcha->shouldReceive('setScoreThreshold')->andReturnSelf();
+        $captcha->shouldReceive('verify')->andReturn(new \ReCaptcha\Response(
+            false, $errors, parse_url(url('/'), PHP_URL_HOST), '', '', 0.1, $action
+        ));
+        $response = $this->post('/message', ['_csrf' => $this->csrfToken, 'g-recaptcha-response' => 'test-token'])
+            ->assertRedirect('/')
+            ->assertSessionHas('messageErrors', fn ($errors) => count($errors) === 1);
+        if ($confirmed) {
+            $response->assertHeader('X-4RO-Recaptcha', 'rejected-score');
+        } else {
+            $response->assertHeaderMissing('X-4RO-Recaptcha');
+        }
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
     public function testSkippedCaptchaCannotReportSuccess(): void
     {
         config([

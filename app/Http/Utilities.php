@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use ReCaptcha\ReCaptcha;
 
 use App\Exceptions\ForbiddenException;
+use App\Exceptions\RecaptchaScoreRejected;
 use App\Models\Contest;
 
 class Utilities {
@@ -54,9 +55,17 @@ class Utilities {
         }
 
         $recaptcha = new ReCaptcha($recaptchaSecret);
-        $response = $recaptcha->setScoreThreshold((float) config('ctvero.recaptchaScoreThreshold'))
+        $threshold = (float) config('ctvero.recaptchaScoreThreshold');
+        $response = $recaptcha->setScoreThreshold($threshold)
             ->verify($token, request()->ip());
         if (! $response->isSuccess()) {
+            if ($response->getErrorCodes() === ['score-threshold-not-met']
+                && $response->getHostname() === request()->getHost()
+                && $response->getAction() === 'submit'
+                && is_numeric($response->getScore()) && $response->getScore() >= 0
+                && $response->getScore() < $threshold) {
+                throw new RecaptchaScoreRejected();
+            }
             throw new ForbiddenException();
         }
 
@@ -112,6 +121,10 @@ class Utilities {
                 'threshold' => $threshold,
                 'reasons' => $responsePayload['riskAnalysis']['reasons'] ?? [],
             ]);
+            if (is_numeric($score) && $score >= 0 && $score < $threshold
+                && ($tokenProperties['hostname'] ?? null) === request()->getHost()) {
+                throw new RecaptchaScoreRejected();
+            }
             throw new ForbiddenException();
         }
     }

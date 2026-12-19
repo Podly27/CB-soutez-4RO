@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Validator;
 use Throwable;
 
 use App\Http\Utilities;
+use App\Exceptions\RecaptchaScoreRejected;
 use App\Mail\MessageMail;
 
 class MessageController extends Controller
@@ -82,8 +83,11 @@ class MessageController extends Controller
             Session::flash('messageSuccess', __('Zpráva byla úspěšně odeslána.'));
             return redirect(route('index'));
         } catch (Throwable $e) {
-            $this->storeLastException($e);
             Session::flash('messageErrors', [__('Zprávu se nepodařilo odeslat, zkuste to prosím později.')]);
+            if ($e instanceof RecaptchaScoreRejected && $request->isNotFilled(['name', 'email', 'subject', 'message'])) {
+                return redirect(route('index'))->header('X-4RO-Recaptcha', 'rejected-score');
+            }
+            $this->storeLastException($e);
             return redirect(route('index'));
         }
     }

@@ -37,7 +37,7 @@ async function signInScreen(browser, target, fixture) {
             return route.abort();
         });
         await tab.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        await tab.locator('input[type="email"]').first().waitFor({ timeout: fixture ? 1000 : 10000 });
+        await tab.locator('input[type="email"], input[type="text"][name="identifier"][autocomplete="username"]').first().waitFor({ timeout: fixture ? 1000 : 10000 });
         requireCheck(new URL(tab.url()).origin === 'https://accounts.google.com');
     } finally {
         await context.close();
@@ -88,8 +88,14 @@ async function captcha(page, origin, submitted) {
             { timeout: 22000 }),
         form.locator('button[type="submit"]').press('Enter', { timeout: 5000 }),
     ]);
-    requireCheck(submitted() && response.status() === 302
-        && await response.headerValue('x-4ro-recaptcha') === 'verified');
+    requireCheck(submitted() && response.status() === 302);
+    const verdict = await response.headerValue('x-4ro-recaptcha');
+    if (verdict === 'rejected-score') {
+        const alert = page.locator('#contact-message .alert-danger');
+        requireCheck((await alert.innerText()).trim() === 'Zprávu se nepodařilo odeslat, zkuste to prosím později.');
+        return 'rejected-score';
+    }
+    requireCheck(verdict === 'verified');
     const errors = page.locator('#contact-message .alert-danger li');
     await errors.first().waitFor({ state: 'attached', timeout: 15000 });
     const text = await errors.allTextContents();
@@ -142,8 +148,7 @@ async function check(browser, origin = ORIGIN, fixtureVisit) {
             ['reCAPTCHA contact', () => captcha(page, origin, () => sent)],
         ]) {
             try {
-                await run();
-                results[label] = true;
+                results[label] = (await run()) ?? true;
             } catch {
                 results[label] = false;
             }
@@ -159,7 +164,9 @@ async function main() {
     try {
         const results = await check(browser);
         for (const [label, passed] of Object.entries(results)) {
-            if (passed) console.log(label + ' OK');
+            if (passed === 'rejected-score') {
+                console.log('::warning::reCAPTCHA recognized the token but rejected the automated guest for low score. Check the empty form in a regular browser.');
+            } else if (passed === true) console.log(label + ' OK');
             else {
                 console.error('::error::' + label + ' not confirmed. Release remains live. Check manually.');
                 process.exitCode = 1;

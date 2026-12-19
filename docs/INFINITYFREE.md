@@ -19,7 +19,8 @@ Po úspěšném přenosu a přepnutí spustí GitHub samostatný Chrome bez osob
 
 - **Google** – kontrola najde odkaz na `/login/google`, ověří přesměrování přes `/auth/google`, doménu Googlu, identifikátor klienta, parametry OAuth včetně `state` a přesnou adresu `https://4ro.infinityfreeapp.com/auth/google/callback`. Vyžaduje zobrazení přihlašovacího pole na Googlu. Nezadává e-mail, heslo ani souhlas. Návrat uživatele a přihlášení existujícího účtu ověřuje před nasazením `AuthTest` se simulovanou odpovědí Googlu v dočasné databázi.
 - **reCAPTCHA** – prohlížeč jako host jednou odešle prázdný kontakt s tokenem reCAPTCHA a oběma tokeny CSRF. Vyplněné nebo neočekávané položky zablokuje. Aplikace vrátí hlavičku `X-4RO-Recaptcha: verified` jen při ověřeném tokenu a prázdných polích. Kontrola vyžaduje i čtyři chyby povinných polí. Tím skončí zpracování před odesláním e-mailu nebo uložením zprávy.
-- **Neúspěch** – chybějící potvrzení označí běh jako neúspěšný. Vydání zůstává aktivní. Google může odmítnout automatizovaný prohlížeč nebo přidělit nízké skóre. Ověřte uvedenou funkci v běžném prohlížeči. Automatický návrat zůstává navázaný na interní kontrolu aplikace při přepnutí.
+- **Nízké skóre** – pokud Google rozpozná token pro správný web a akci, ale skóre nedosáhne prahu, aplikace prázdný formulář odmítne s hlavičkou `X-4RO-Recaptcha: rejected-score`. Po ověření chybového hlášení workflow vydá varování. Přijetí tokenu ověřte v běžném prohlížeči odesláním prázdného formuláře jako host. Mají se zobrazit čtyři chyby povinných polí.
+- **Neúspěch** – chybějící potvrzení označí běh jako neúspěšný. Vydání zůstává aktivní. Google může odmítnout automatizovaný prohlížeč. Ověřte uvedenou funkci v běžném prohlížeči. Automatický návrat zůstává navázaný na interní kontrolu aplikace při přepnutí.
 
 ### Jak funguje automatické potvrzení
 

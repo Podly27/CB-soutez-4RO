@@ -33,7 +33,8 @@ test('loopback OAuth and contact checks with the actual form script', async t =>
                     window.grecaptcha.enterprise = window.grecaptcha;</script>
                 <script data-form="contact-form" data-mode="${scenario.mode}" data-site="test" data-action="submit">${script}</script>
                 <div id="contact-message">
-                ${posts ? '<ul class="alert-danger">' + fields.map(key =>
+                ${posts && scenario.low ? '<div class="alert-danger">Zprávu se nepodařilo odeslat, zkuste to prosím později.</div>' :
+                posts ? '<ul class="alert-danger">' + fields.map(key =>
                     '<li>Pole ' + key + ' je vyžadováno.</li>').join('') + '</ul>' : ''}
                 <form id="contact-form" method="post" action="message">
                 <input type="hidden" name="_token" value="test"><input type="hidden" name="_csrf" value="test">
@@ -55,7 +56,7 @@ test('loopback OAuth and contact checks with the actual form script', async t =>
             for await (const chunk of req) data += chunk;
             if (!emptyContact(data)) unexpected.push('invalid POST');
             posts++;
-            if (!scenario.skipped) res.setHeader('X-4RO-Recaptcha', 'verified');
+            if (!scenario.skipped) res.setHeader('X-4RO-Recaptcha', scenario.low ? 'rejected-score' : 'verified');
             return redirect('/');
         }
         unexpected.push(req.url);
@@ -70,17 +71,18 @@ test('loopback OAuth and contact checks with the actual form script', async t =>
     });
     t.after(() => browser.close());
     for (scenario of [{ mode: 'v3' }, { mode: 'enterprise', badCallback: true }, { mode: 'v3', skipped: true },
-        { mode: 'v3', rejected: true }]) {
+        { mode: 'v3', rejected: true }, { mode: 'v3', low: true }, { mode: 'v3', low: true, skipped: true }]) {
         posts = 0;
         let visits = 0;
         const visit = target => {
             visits++;
             assert.equal(target.origin, 'https://accounts.google.com');
+            if (scenario.low) return '<input type="text" name="identifier" autocomplete="username">';
             return scenario.rejected ? '<p>invalid_client</p>' : '<input type="email">';
         };
         assert.deepEqual(await check(browser, origin, visit), {
             'Google sign-in screen': !scenario.badCallback && !scenario.rejected,
-            'reCAPTCHA contact': !scenario.skipped,
+            'reCAPTCHA contact': scenario.low && !scenario.skipped ? 'rejected-score' : !scenario.skipped,
         });
         assert.equal(visits, scenario.badCallback ? 0 : 1);
         assert.equal(posts, 1);
