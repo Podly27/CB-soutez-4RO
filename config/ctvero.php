@@ -1,5 +1,18 @@
 <?php
 
+// Select credentials as a pair. Explicit CTVERO settings (including empty ones)
+// take precedence over the existing InfinityFree v3 configuration.
+$siteKey = env('CTVERO_RECAPTCHA_SITE_KEY');
+$secret = env('CTVERO_RECAPTCHA_SECRET');
+if ($siteKey === null && $secret === null) {
+    $hostSite = trim((string) env('RECAPTCHA_SITE_KEY', ''));
+    $hostSecret = trim((string) env('RECAPTCHA_SECRET_KEY', ''));
+    if ($hostSite !== '' && $hostSecret !== '') {
+        $siteKey = $hostSite;
+        $secret = $hostSecret;
+    }
+}
+
 return [
 
     'locales' => [ 'cs', 'de', 'en' ],
@@ -34,8 +47,8 @@ return [
     'cbpmrInfoApiAuthUsername' => env('CTVERO_CBPMR_INFO_API_AUTH_USERNAME'),
     'cbpmrInfoApiAuthPassword' => env('CTVERO_CBPMR_INFO_API_AUTH_PASSWORD'),
 
-    'recaptchaSiteKey' => env('CTVERO_RECAPTCHA_SITE_KEY'),
-    'recaptchaSecret' => env('CTVERO_RECAPTCHA_SECRET'),
+    'recaptchaSiteKey' => $siteKey,
+    'recaptchaSecret' => $secret,
     'recaptchaScoreThreshold' => env('CTVERO_RECAPTCHA_SCORE_THRESHOLD', 0.5),
     'recaptchaExpectedAction' => env('CTVERO_RECAPTCHA_EXPECTED_ACTION', 'submit'),
     'recaptchaEnterpriseProjectId' => env('CTVERO_RECAPTCHA_ENTERPRISE_PROJECT_ID'),

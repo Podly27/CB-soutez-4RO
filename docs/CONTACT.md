@@ -29,15 +29,23 @@
    ```
 
 ## reCAPTCHA
-- Pokud je zapnutá, musí být nastaveny klíče v `.env`:
-  ```
-  CTVERO_RECAPTCHA_SITE_KEY=
-  CTVERO_RECAPTCHA_ENTERPRISE_PROJECT_ID=
-  CTVERO_RECAPTCHA_ENTERPRISE_API_KEY=
-  CTVERO_RECAPTCHA_EXPECTED_ACTION=submit
-  CTVERO_RECAPTCHA_SCORE_THRESHOLD=0.5
-  # fallback pro legacy kontrolu:
-  CTVERO_RECAPTCHA_SECRET=
-  ```
-- Pokud nejsou klíče nastavené, aplikace **nesmí padat 500** – uživatel musí dostat srozumitelnou hlášku.
 
+Pro registraci **4RO email** na InfinityFree používá aplikace reCAPTCHA v3.
+Stávající dvojice `RECAPTCHA_SITE_KEY` a `RECAPTCHA_SECRET_KEY` funguje bez
+úprav serveru, pokud nejsou definovány `CTVERO_RECAPTCHA_SITE_KEY` ani
+`CTVERO_RECAPTCHA_SECRET`. I prázdné hodnoty těchto dvou proměnných mají
+přednost. Do repozitáře ani do JavaScriptu nepatří tajný klíč.
+
+Pro novou konfiguraci v3 používejte `CTVERO_RECAPTCHA_SITE_KEY` spolu
+s `CTVERO_RECAPTCHA_SECRET`. Enterprise používá stejnou proměnnou pro
+veřejný klíč a vyžaduje obě proměnné `CTVERO_RECAPTCHA_ENTERPRISE_PROJECT_ID`
+a `CTVERO_RECAPTCHA_ENTERPRISE_API_KEY`. Při jejich současném vyplnění má
+Enterprise přednost. Výchozí akce je `submit` a práh skóre je `0.5`.
+
+Kontaktní formulář i soutěžní hlášení žádají o token při odeslání hostem.
+Přihlášeným uživatelům se ověření nespouští. Při chybě načtení nebo ověření
+v prohlížeči zůstane formulář vyplněný a uživatel může odeslání zopakovat.
+Bez veřejného klíče aplikace reCAPTCHA přeskakuje.
+
+Lokální testy bez připojení ke Googlu spustíte příkazy
+`node --test tests/recaptcha.cjs` a `php tests/recaptcha-config.php`.
