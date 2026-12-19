@@ -50,6 +50,21 @@
     <!-- Ctvero app styles and overrides -->
     <link rel="stylesheet" type="text/css" href="/static/css/ctvero.css">
 
+    <style>
+        /* Reserve one photo before Slick starts and while lazy slides still use a square GIF. */
+        .tm-img-slider:not(.slick-initialized) > .tm-img-slider-item:not(:first-child) {
+            display: none;
+        }
+        .tm-img-slider .tm-slider-img {
+            display: block;
+            width: 100%;
+            height: auto;
+            min-width: 0;
+            aspect-ratio: 1280 / 480;
+            object-fit: cover;
+        }
+    </style>
+
     <!-- Global site tag (gtag.js) - Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-HP42P30DVN"></script>
     <script>
@@ -189,7 +204,13 @@
                     @foreach ($headerImages as $imageId => $caption)
                     <div class="tm-img-slider-item">
                         <p class="tm-slider-caption">{{ __($caption) }}</p>
-                        <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-lazy="/static/img/gallery-img-{{ $imageId }}.jpg" alt="{{ __($caption) }}" class="tm-slider-img">
+                        <img width="1280" height="480"
+                            @if ($loop->first)
+                                src="/static/img/gallery-img-{{ $imageId }}.jpg"
+                            @else
+                                src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-lazy="/static/img/gallery-img-{{ $imageId }}.jpg"
+                            @endif
+                            alt="{{ __($caption) }}" class="tm-slider-img">
                     </div>
                     @endforeach
                 </div>

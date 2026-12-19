@@ -28,6 +28,16 @@ class BasicTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function testGalleryReservesOnePhotoWhileLoading()
+    {
+        $response = $this->get('/');
+        $images = config('ctvero.headerImages');
+        $response->assertSee('src="/static/img/gallery-img-'.array_key_first($images).'.jpg"', false);
+        $html = $response->getContent();
+        $this->assertSame(count($images), substr_count($html, '<img width="1280" height="480"'));
+        $this->assertSame(count($images) - 1, substr_count($html, 'data-lazy="/static/img/gallery-img-'));
+    }
+
     public function testIndexCsLocale()
     {
         $response = $this->get('/', $headers = [ 'Accept-Language' => 'cs' ]);
