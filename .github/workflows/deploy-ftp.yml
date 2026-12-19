@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to 4ro.infinityfreeapp.com after testing
+        description: Publish ZIP to 4ro.infinityfreeapp.com (browser confirmation required)
         type: boolean
         default: false
         required: true
@@ -22,6 +22,7 @@ jobs:
 
   release:
     needs: test
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -32,6 +33,8 @@ jobs:
           php-version: '8.4'
       - run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-scripts
       - run: composer check-platform-reqs --no-dev
+      - name: Verify ZIP extraction offline with PHP 8.4
+        run: python3 -B deploy/infinityfree/test_release.py ReleaseTest.test_browser_unpack
       - name: Build application and separate front controller
         run: python3 deploy/infinityfree/release.py build "$RUNNER_TEMP/4ro"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -40,7 +43,7 @@ jobs:
           path: ${{ runner.temp }}/4ro/*.zip
           if-no-files-found: error
           retention-days: 7
-      - name: Stage over FTPS and switch public/index.php last
+      - name: Upload ZIP over FTPS, wait for browser verification and switch last
         if: inputs.publish && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,4 +52,4 @@ jobs:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
-        run: python3 deploy/infinityfree/release.py publish "$RUNNER_TEMP/4ro"
+        run: python3 -u deploy/infinityfree/release.py publish "$RUNNER_TEMP/4ro"

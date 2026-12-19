@@ -1,0 +1,83 @@
+<?php
+// Temporary browser page. Only the runner can switch the active controller.
+ini_set('display_errors', '0');
+header('Content-Type: text/html; charset=utf-8');
+header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
+header("Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+$root = __DIR__ . '/@RELEASE@';
+$state = $root . '/progress.txt';
+if (time() >= (int) '@EXPIRES@' || !is_file($state) || is_link($root)) {
+    http_response_code(410);
+    exit('Platnost rozbalení skončila.');
+}
+function checkStep(bool $ok): void {
+    if (!$ok) throw new RuntimeException();
+}
+function progress(string $value): void {
+    global $state;
+    checkStep(file_put_contents($state . '.tmp', $value) === strlen($value));
+    checkStep(rename($state . '.tmp', $state));
+}
+function button(bool $resume): void {
+    echo '<form method="post"><input type="hidden" name="confirm" value="@NONCE@">';
+    echo '<button>Rozbalit a ověřit vydání 4RO</button></form>';
+    if ($resume) echo '<script>document.forms[0].submit()</script>';
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || ($_POST['confirm'] ?? '') !== '@NONCE@') {
+    echo '<h1>4RO · @RELEASE@</h1>';
+    button(false);
+    exit;
+}
+$lock = fopen($root . '/unpack.lock', 'c');
+if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) exit('Rozbalování už probíhá.');
+try {
+    $pos = file_get_contents($state);
+    if (!ctype_digit($pos)) exit('Rozbalování skončilo. Zkontrolujte GitHub Actions.');
+    $pos = (int) $pos;
+    $zip = $root . '/application.zip';
+    $manifest = file_get_contents($root . '/manifest.json');
+    checkStep(hash('sha256', $manifest) === '@MANIFEST@');
+    checkStep(hash_file('sha256', $zip) === '@ZIP@');
+    checkStep(file_get_contents($root . '/.htaccess') === "Deny from all\n");
+    $rows = json_decode($manifest, true, 16, JSON_THROW_ON_ERROR);
+    $total = count($rows);
+    $fp = fopen($zip, 'rb');
+    $until = microtime(true) + 6;
+    // First pass writes new files exclusively. Second pass verifies bytes on disk.
+    for ($i = 0; $i < 500 && $pos < 2 * $total; $i++, $pos++) {
+        [$name, $offset, $length, $size, $sha] = $rows[$pos % $total];
+        checkStep(!preg_match('~(^/|(?:^|/)[.]{1,2}(?:/|$)|[[:cntrl:]])~', $name)
+            && !str_contains($name, chr(92)));
+        $file = $root . '/' . $name;
+        $dir = dirname($file);
+        if ($pos < $total) {
+            if (!is_dir($dir)) checkStep(mkdir($dir, 0755, true));
+            checkStep(realpath($dir) === realpath($root) . substr($dir, strlen($root)));
+            // Offsets and hashes come from the trusted runner, never from a browser upload.
+            checkStep(fseek($fp, $offset) === 0);
+            $data = gzinflate(fread($fp, $length), max(1, $size));
+            checkStep(is_string($data) && strlen($data) === $size && hash('sha256', $data) === $sha);
+            $out = fopen($file, 'xb');
+            checkStep($out && fwrite($out, $data) === $size && fclose($out));
+        } else {
+            checkStep(!is_link($file) && hash_file('sha256', $file) === $sha);
+        }
+        if (microtime(true) >= $until) {
+            $pos++;
+            break;
+        }
+    }
+    fclose($fp);
+    if ($pos === 2 * $total) {
+        progress('ready-@ZIP@');
+        exit('Soubory jsou ověřené. Dokončení zkontrolujte v GitHub Actions.');
+    }
+    progress((string) $pos);
+    echo 'Zpracováno ' . $pos . ' / ' . (2 * $total);
+    button(true);
+} catch (Throwable $e) {
+    progress('failed');
+    http_response_code(500);
+    echo 'Ověření vydání selhalo. Web nebyl přepnut.';
+}

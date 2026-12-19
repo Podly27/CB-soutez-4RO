@@ -1,5 +1,9 @@
 """Offline checks with the real production dependencies and an in-memory FTP server."""
 import ftplib
+import hashlib
+import json
+import re
+import time
 from pathlib import Path
 import ssl
 import subprocess
@@ -8,7 +12,7 @@ import unittest
 from unittest.mock import Mock
 from zipfile import ZipFile
 
-from release import ENTRY, build, controller, stage
+from release import DENY, ENTRY, build, controller, make_page, package, stage
 
 NEW = 'releaseabcdef0-123-1'
 OLD = 'release4c8a0121'
@@ -21,9 +25,11 @@ class Server:
         self.close = Mock()
         self.connect = Mock(return_value=self)
         self.delays = []
+        self.status = None
+        self.switch = self.activate
 
     def deploy(self, out, before_switch=lambda: None):
-        stage(self.connect, out, NEW, before_switch, sleep=self.delays.append)
+        stage(self.connect, out, NEW, before_switch, sleep=lambda seconds: self.delays.append(seconds) if seconds != 10 else None)
 
     def mkd(self, path):
         assert path.startswith(NEW) and path not in self.dirs
@@ -40,7 +46,20 @@ class Server:
     def size(self, path):
         return len(self.files[path])
 
+    def delete(self, path):
+        assert path.startswith(('unpack-', NEW + '/'))
+        del self.files[path]
+
     def rename(self, source, target):
+        if target == ENTRY:
+            return self.switch(source, target)
+        assert source == NEW + '/prepare.php' and re.fullmatch(r'unpack-[a-f0-9]{40}[.]php', target)
+        self.files[target] = self.files.pop(source)
+        digest = hashlib.sha256(self.files[NEW + '/application.zip']).hexdigest()
+        self.files[NEW + '/progress.txt'] = self.status or ('ready-' + digest).encode()
+        self.files[NEW + '/unpack.lock'] = b''
+
+    def activate(self, source, target):
         assert target == ENTRY and self.files[target] == controller(OLD)
         self.files[target] = self.files.pop(source)
 
@@ -113,10 +132,77 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         self.assertEqual(server.delays, [2])
         self.assertEqual(server.connect.call_count, 2)
         self.assertEqual(server.close.call_count, 2)
-        with ZipFile(self.out / 'application.zip') as archive:
-            paths = archive.namelist()
-            self.assertEqual(commands[:3], ['STOR ' + p for p in (paths[0], paths[1], paths[1])])
-            self.assertEqual(server.files[paths[1]], archive.read(paths[1]))
+        self.assertEqual(commands[:3], ['STOR ' + NEW + '/' + p for p in
+                                       ('.htaccess', 'application.zip', 'application.zip')])
+        self.assertEqual(len(commands), 7)
+        self.assertFalse(any(n.endswith('.zip') for n in server.files))
+
+    def test_browser_unpack(self):
+        data, manifest = package(self.out / 'application.zip', NEW)
+        digest = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / NEW
+            root.mkdir()
+            (root / '.htaccess').write_bytes(DENY)
+            (root / 'application.zip').write_bytes(data)
+            (root / 'manifest.json').write_bytes(manifest)
+            state = root / 'progress.txt'
+            state.write_text('0')
+            page = Path(tmp) / 'unpack.php'
+            page.write_bytes(make_page(NEW, digest, manifest, int(time.time()) + 600))
+
+            def request(method, nonce=''):
+                return subprocess.check_output(['php', '-r',
+                    "$_SERVER['REQUEST_METHOD']=$argv[1]; $_POST['confirm']=$argv[2]; require 'unpack.php';",
+                    method, nonce], cwd=tmp).decode()
+
+            nonce = re.search('name="confirm" value="([a-f0-9]+)"', request('GET'))[1]
+            request('POST', 'wrong')
+            self.assertEqual(state.read_text(), '0')
+            (root / 'application.zip').write_bytes(data[:-1])
+            request('POST', nonce)
+            self.assertEqual(state.read_text(), 'failed')
+            self.assertFalse((root / 'app').exists())
+            (root / 'application.zip').write_bytes(data)
+            state.write_text('0')
+            for _ in range(80):
+                request('POST', nonce)
+                if not state.read_text().isdigit():
+                    break
+            self.assertEqual(state.read_text(), 'ready-' + digest)
+            with ZipFile(self.out / 'application.zip') as archive:
+                for path in archive.namelist():
+                    self.assertEqual((Path(tmp) / path).read_bytes(), archive.read(path))
+            rows = json.loads(manifest)
+            (root / rows[0][0]).write_bytes(b'damaged')
+            state.write_text(str(len(rows)))
+            request('POST', nonce)
+            self.assertEqual(state.read_text(), 'failed')
+            self.assertFalse((Path(tmp) / ENTRY).exists())
+
+    def test_no_confirmation(self):
+        server = Server()
+        server.status = b'0'
+        with self.assertRaisesRegex(RuntimeError, 'timed out'):
+            server.deploy(self.out)
+        self.assertEqual(server.files[ENTRY], controller(OLD))
+        self.assertFalse(any(n.startswith('unpack-') for n in server.files))
+
+    def test_failed_verification(self):
+        server = Server()
+        server.status = b'failed'
+        with self.assertRaisesRegex(RuntimeError, 'failed to verify'):
+            server.deploy(self.out)
+        self.assertEqual(server.files[ENTRY], controller(OLD))
+
+    def test_unsafe_zip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'bad.zip'
+            path.write_bytes((self.out / 'application.zip').read_bytes())
+            with ZipFile(path, 'a') as z:
+                z.writestr(NEW + '/app/../../public/index.php', 'bad')
+            with self.assertRaisesRegex(RuntimeError, 'Unsafe archive path'):
+                package(path, NEW)
 
     def test_temporary_login_failure(self):
         server = Server()
@@ -136,31 +222,31 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
 
     def test_lost_rename_reply(self):
         server = Server()
-        rename = server.rename
+        rename = server.switch
 
         def lost_reply(source, target):
             rename(source, target)
             raise EOFError()
 
-        server.rename = Mock(side_effect=lost_reply)
+        server.switch = Mock(side_effect=lost_reply)
         server.deploy(self.out)
-        server.rename.assert_called_once()
+        server.switch.assert_called_once()
         self.assertEqual(server.files[ENTRY], controller(NEW))
 
     def test_recheck_main_after_failed_rename(self):
         server = Server()
-        server.rename = Mock(side_effect=TimeoutError())
+        server.switch = Mock(side_effect=TimeoutError())
         check = Mock(side_effect=[None, RuntimeError('main moved')])
         with self.assertRaisesRegex(RuntimeError, 'main moved'):
             server.deploy(self.out, check)
-        server.rename.assert_called_once()
+        server.switch.assert_called_once()
         self.assertEqual(server.files[ENTRY], controller(OLD))
 
     def test_refused_switch(self):
         server = Server()
         def deny(*args):
             raise OSError('rename refused')
-        server.rename = deny
+        server.switch = deny
         with self.assertRaises(OSError):
             server.deploy(self.out)
         self.assertEqual(server.files[ENTRY], controller(OLD))

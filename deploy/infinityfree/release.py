@@ -1,12 +1,16 @@
 """Build two InfinityFree archives. Only the explicit publish command uses FTPS."""
 import argparse
 import ftplib
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import ssl
+import stat
+import struct
 import subprocess
 import time
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -46,6 +50,7 @@ def build(out, name):
             require(not path.name.startswith('.env') and path.suffix not in ('.sql', '.sqlite', '.log'),
                     'Unexpected runtime file')
             z.write(path, name + '/' + str(path))
+    package(out / 'application.zip', name)
     with ZipFile(out / 'entry.zip', 'x') as z:
         z.writestr(ENTRY, entry)
     subprocess.run(['php', '-l'], input=entry, check=True)
@@ -97,6 +102,89 @@ class Transfer:
         self.run(send)
 
 
+def package(archive, name):
+    """Index the DEFLATE streams written by build, without requiring PHP ZipArchive."""
+    require(archive.stat().st_size <= 10_000_000, 'ZIP exceeds InfinityFree file limit')
+    data = archive.read_bytes()
+    rows = []
+    with ZipFile(io.BytesIO(data)) as z:
+        paths = z.namelist()
+        guard = name + '/.htaccess'
+        require(paths and paths[0] == guard and z.read(guard) == DENY, 'Missing access protection')
+        require(len(paths) == len(set(paths)), 'Duplicate ZIP member')
+        for part in ('bootstrap/app.php', 'bootstrap/cache/.gitignore', 'vendor/autoload.php',
+                     'vendor/laravel/framework/src/Illuminate/Foundation/Application.php', 'routes/web.php'):
+            require(name + '/' + part in paths, 'Incomplete build: ' + part)
+        for item in z.infolist()[1:]:
+            path = item.filename
+            relative = path.removeprefix(name + '/')
+            require(relative != path and not re.search(r'[\\\x00-\x1f]', relative)
+                    and not {'', '.', '..'}.intersection(relative.split('/'))
+                    and (relative.split('/')[0] in {'app', 'bootstrap', 'config', 'database',
+                                                     'resources', 'routes', 'vendor'}
+                         or relative in ('composer.json', 'composer.lock'))
+                    and not stat.S_ISLNK(item.external_attr >> 16), 'Unsafe archive path')
+            limit = 1000 if Path(path).name == '.htaccess' else (
+                1_000_000 if Path(path).suffix.lower() in {'.php', '.html', '.htm', '.js', '.css'}
+                else 10_000_000)
+            require(item.file_size <= limit, 'File exceeds hosting limit: ' + path)
+            require(item.compress_type == ZIP_DEFLATED, 'Expected DEFLATE')
+            # ZIP local header: 30 fixed bytes followed by filename and extra fields.
+            n, extra = struct.unpack_from('<HH', data, item.header_offset + 26)
+            offset = item.header_offset + 30 + n + extra
+            rows.append([relative, offset, item.compress_size, item.file_size,
+                         hashlib.sha256(z.read(item)).hexdigest()])
+    return data, json.dumps(rows, separators=(',', ':')).encode()
+
+
+def make_page(name, digest, manifest, expires):
+    controller(name)
+    return (Path(__file__).with_name('unpack.php.in').read_text()
+            .replace('@RELEASE@', name).replace('@ZIP@', digest)
+            .replace('@MANIFEST@', hashlib.sha256(manifest).hexdigest())
+            .replace('@NONCE@', secrets.token_hex(24))
+            .replace('@EXPIRES@', str(expires)).encode())
+
+
+def unpack(transfer, name, data, manifest):
+    digest = hashlib.sha256(data).hexdigest()
+    prefix = name + '/'
+    guard = prefix + '.htaccess'
+    transfer.run(lambda ftp: ftp.mkd(name))
+    transfer.upload(guard, DENY)
+    require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection not verified')
+    transfer.upload(prefix + 'application.zip', data)
+    transfer.upload(prefix + 'manifest.json', manifest)
+    transfer.upload(prefix + 'progress.txt', b'0')
+    page = 'unpack-' + secrets.token_hex(20) + '.php'
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        print('::add-mask::' + page, flush=True)
+    script = make_page(name, digest, manifest, int(time.time()) + 1200)
+    staged = prefix + 'prepare.php'
+    transfer.upload(staged, script)
+    require(transfer.run(lambda ftp: read_remote(ftp, staged)) == script, 'Invalid unpacker')
+    # Never print the private URL in public Actions logs.
+    transfer.run(lambda ftp: ftp.rename(staged, page))
+    try:
+        print(f'Open the new unpack-*.php in /htdocs on https://4ro.infinityfreeapp.com/ '
+              f'and confirm {name} within 20 minutes. Keep the tab open.', flush=True)
+        for _ in range(120):
+            transfer.sleep(10)
+            status = transfer.run(lambda ftp: read_remote(ftp, prefix + 'progress.txt'))
+            if status == ('ready-' + digest).encode():
+                break
+            require(status.isdigit(), 'Server failed to verify ZIP contents')
+            if status != b'0':
+                print('Extraction and verification steps:', int(status), flush=True)
+        else:
+            raise RuntimeError('Browser confirmation or extraction timed out')
+    finally:
+        transfer.run(lambda ftp: ftp.delete(page))
+    for temp in ('application.zip', 'manifest.json', 'progress.txt', 'unpack.lock'):
+        transfer.run(lambda ftp: ftp.delete(prefix + temp))
+    require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection changed')
+
+
 def stage(connect, out, name, before_switch=lambda: None, sleep=time.sleep):
     transfer = Transfer(connect, sleep)
     try:
@@ -113,31 +201,8 @@ def _stage(transfer, out, name, before_switch):
     active = re.search(rb"/(release[0-9a-f-]+)/bootstrap/app.php", previous)
     require(active and controller(active[1].decode()) == previous, 'Unexpected live controller')
     require(previous != entry, 'Already active')
-    with ZipFile(out / 'application.zip') as z:
-        paths = z.namelist()
-        guard = name + '/.htaccess'
-        require(paths[0] == guard and z.read(guard) == DENY, 'Missing access protection')
-        for path in paths:
-            require(path.startswith(name + '/') and '..' not in path.split('/')
-                    and not re.search(r'[\\\r\n]', path), 'Unsafe archive path')
-        for part in ('bootstrap/app.php', 'bootstrap/cache/.gitignore', 'vendor/autoload.php',
-                     'vendor/laravel/framework/src/Illuminate/Foundation/Application.php', 'routes/web.php'):
-            require(name + '/' + part in paths, 'Incomplete build: ' + part)
-        require(z.testzip() is None, 'Corrupt archive')
-        # Never reuse a directory, even on a retry after an interrupted upload.
-        transfer.run(lambda ftp: ftp.mkd(name))
-        created = {name}
-        for count, path in enumerate(paths, 1):
-            for parent in reversed(Path(path).parents):
-                if str(parent) not in created and str(parent) != '.':
-                    transfer.run(lambda ftp: ftp.mkd(str(parent)))
-                    created.add(str(parent))
-            transfer.upload(path, z.read(path))
-            if path == guard:
-                require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY,
-                        'Protection not verified')
-            if count % 100 == 0 or count == len(paths):
-                print(f'Uploaded {count}/{len(paths)} files', flush=True)
+    data, manifest = package(out / 'application.zip', name)
+    unpack(transfer, name, data, manifest)
     candidate = name + '/next.php'
     transfer.upload(candidate, entry)
     attempted = False

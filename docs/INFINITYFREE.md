@@ -1,20 +1,23 @@
 # 4RO na InfinityFree
 
-## Nasazení na stávající hosting
+## Nasazení přes ZIP na stávající hosting
 
-Zápis do `main` spouští testy a audit. Nasazení vyžaduje ruční spuštění **Actions → InfinityFree → Run workflow** z větve `main`.
+Zápis do `main` sám nic nenasazuje. Spusťte **Actions → InfinityFree → Run workflow** z větve `main`. S vypnutým `publish` proběhnou testy na PHP 8.3 a 8.4 a vznikne artefakt s `application.zip` a `entry.zip`. Tento režim se k hostingu nepřipojuje.
 
-1. Zkontrolujte aktuální zálohu webu a databáze, volné místo i počet dostupných souborů. Poznamenejte si aktivní vydání a uložte kopii `htdocs/public/index.php` pro návrat.
-2. Pro zkoušku ponechte `publish` vypnuté. Po testech na PHP 8.3 a 8.4 se na PHP 8.4 vytvoří artefakt se soubory `application.zip` a `entry.zip`. Tento režim se k hostingu nepřipojuje.
-3. Pro skutečné nasazení spusťte workflow se zapnutým `publish`. Vznikne nová dvojice archivů se společným identifikátorem. Přenos používá FTPS s ověřením certifikátu a tajné hodnoty `FTP_HOST`, `FTP_USERNAME`, `FTP_PASSWORD`. Výchozí port je 21 a kořen je `/htdocs`. Zkontrolujte, že údaje patří webu 4RO.
-4. Přenos vyžaduje aktivní vstupní soubor odpovídající šabloně. Workflow založí novou složku, nejprve uloží ochranný `.htaccess`, ověří velikosti nahraných souborů a obsah nového vstupního souboru. Před přepnutím znovu zkontroluje stav větve a aktivní soubor. Nakonec přejmenuje připravený soubor na `public/index.php`. Staré vydání zůstává na serveru.
-5. Ověřte [stav aplikace](https://4ro.infinityfreeapp.com/health), úvodní stránku, výsledky, profil a administraci. Vyzkoušejte přihlášení Google a reCAPTCHA jako host. Prázdný kontakt musí po ověření vrátit chyby povinných polí bez odeslání e-mailu.
+### Ostré vydání
 
-Při výpadku spojení, dočasné chybě FTP nebo nesprávné velikosti souboru se workflow znovu připojí přes FTPS. Každou takovou operaci zopakuje nejvýše pětkrát s prodlevami 2, 4, 8, 16 a 32 sekund. Přerušený soubor nahraje od začátku. Po ztrátě potvrzení přepnutí nejdřív přečte aktivní soubor. Pokud už obsahuje nové vydání, přejmenování neopakuje. Chybný certifikát nebo odmítnuté přihlašovací údaje (530) běh zastaví.
+1. Ověřte aktuální zálohu webu a databáze, volné místo i počet dostupných souborů. Poznamenejte si aktivní vydání a uložte kopii `htdocs/public/index.php` pro návrat. Připravte si přístup do správce souborů účtu 4RO.
+2. Zapněte `publish`. Po testech a sestavení přenese GitHub přes FTPS ochranný `.htaccess`, ZIP, seznam kontrolních součtů, soubor s průběhem a dočasnou PHP stránku. Používá ověřený certifikát a tajné hodnoty `FTP_HOST`, `FTP_USERNAME`, `FTP_PASSWORD`. Výchozí port je 21 a kořen je `/htdocs`.
+3. Až krok **Upload ZIP over FTPS** vypíše výzvu, obnovte ve správci souborů výpis `/htdocs`. Zkopírujte název právě vytvořeného `unpack-<náhodný řetězec>.php` a připojte jej za `https://4ro.infinityfreeapp.com/`. Odkaz nesdílejte. Otevřete jej v běžném prohlížeči, porovnejte identifikátor vydání s výpisem běhu a klikněte na **Rozbalit a ověřit vydání 4RO**. Nechte kartu otevřenou. Na potvrzení a celé rozbalení je dohromady 20 minut.
+4. PHP zpracuje soubory po dávkách v nové chráněné složce. Ověří SHA-256 archivu a seznamu a ve druhém průchodu znovu přečte a ověří každý rozbalený soubor. Stránka nepřijímá vlastní archivy ani cesty a nemůže přepnout web. Ověření souborů ještě neznamená dokončené nasazení.
+5. Vyčkejte na zelený výsledek v Actions. GitHub po potvrzení výsledku přes FTPS odstraní dočasnou stránku a pomocné soubory, ověří nový vstupní soubor, aktuálnost `main` a nezměněný živý vstupní soubor. Až poté přejmenuje připravený soubor na `public/index.php` a ověří jeho obsah. Předchozí vydání zůstává na serveru.
+6. Ověřte [stav aplikace](https://4ro.infinityfreeapp.com/health), úvodní stránku, výsledky, profil a administraci. Vyzkoušejte přihlášení Google a reCAPTCHA jako host. Prázdný kontakt musí po ověření vrátit chyby povinných polí bez odeslání e-mailu.
 
-Každý nový pokus o spuštění úlohy používá vlastní složku a artefakt podle revize, čísla běhu a čísla pokusu. Před opakováním zkontrolujte volné místo i po neúplném přenosu. Workflow staré složky nemaže.
+### Omezení a přerušení
 
-Pokud FTPS selže, zkontrolujte aktivní vstupní soubor. Workflow jej před přejmenováním nemaže. Při ručním nasazení přes správce souborů rozbalte v `htdocs` nejprve `application.zip` z nového běhu do dosud nepoužitého vydání. Po ověření obsahu rozbalte ve stejném kořeni `entry.zip` ze stejného běhu. Neúplný přenos nepřepínejte.
+[InfinityFree omezuje soubory](https://forum.infinityfree.com/t/file-size-and-upload-limits/49308) a [vyžaduje prohlížeč s JavaScriptem a cookies](https://forum.infinityfree.com/t/why-isnt-api-access-working-on-my-website/115198). Před přenosem se kontroluje limit ZIPu 10 000 000 bajtů a limity rozbalených souborů. Rozbalení využívá PHP `gzinflate` ze zlib, nikoli rozšíření ZipArchive. Při chybě PHP, nedostatku místa nebo chybějícím potvrzení workflow nepřepne web. Nespouštějte ručně `entry.zip` nad částečným vydáním.
+
+Dočasné chyby FTPS se opakují nejvýše pětkrát s prodlevami 2, 4, 8, 16 a 32 sekund. Přerušený ZIP se přenese znovu od začátku. Po výpadku během přepnutí se nejprve ověří aktivní soubor. Při chybě nebo zrušení běhu zkontrolujte `public/index.php`. Po vynuceném ukončení může zůstat neaktivní složka a dočasná stránka, která po 20 minutách odmítá další požadavky. Před úklidem ověřte, že jde o neaktivní vydání daného pokusu. Další pokus používá novou složku a vlastní artefakt.
 
 ## Rozložení a návrat
 
