@@ -10,9 +10,11 @@
                 <p class="mb-3">
                     <a href="{{ route('adminDiaries') }}">{{ __('Zpět na seznam deníků') }}</a>
                 </p>
+                {{-- Either action consumes the same single-use token for this page. --}}
+                @php($diaryToken = Utilities::getCsrfToken())
                 <form action="{{ route('adminDiaryUpdate', ['id' => $diary->id]) }}" method="post">
                     <input type="hidden" name="_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">
+                    <input type="hidden" name="_csrf" value="{{ $diaryToken }}">
                     <div class="form-group">
                         <label for="call_sign">{{ __('Call sign') }}</label>
                         <input id="call_sign" name="call_sign" type="text" class="form-control" value="{{ $diary->call_sign }}" required>
@@ -66,7 +68,7 @@
 
                 <form class="mt-3" action="{{ route('adminDiaryDelete', ['id' => $diary->id]) }}" method="post" onsubmit="return confirm('{{ __('Opravdu chcete deník smazat?') }}')">
                     <input type="hidden" name="_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">
+                    <input type="hidden" name="_csrf" value="{{ $diaryToken }}">
                     <button class="btn btn-outline-danger" type="submit">{{ __('Smazat') }}</button>
                 </form>
             </div>

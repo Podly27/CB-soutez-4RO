@@ -52,6 +52,29 @@ class LaravelMigrationTest extends TestCase
         $this->assertSame($data['nickname'], $user->refresh()->nickname);
     }
 
+    public function testAdminCanOpenAndSaveDiaryWithRenderedTokens(): void
+    {
+        $admin = User::factory()->create(['email' => 'admin@example.test']);
+        $this->actingAs($admin);
+        foreach (['/admin', '/admin/contests', '/admin/contests/create', '/admin/diaries'] as $url) {
+            $this->get($url)->assertOk();
+        }
+        $diary = App\Models\Diary::firstOrFail();
+        $url = '/admin/diaries/'.$diary->id;
+        $page = $this->get($url.'/edit')->assertOk();
+        $doc = new DiDom\Document($page->getContent());
+        $forms = $doc->find('form');
+        $this->assertCount(2, $forms);
+        $data = $diary->only(['qth_name', 'qth_locator', 'qso_count', 'category_id', 'contest_id']);
+        $data['call_sign'] = 'Migration test';
+        foreach (['_token', '_csrf'] as $field) {
+            $data[$field] = $forms[0]->first('input[name='.$field.']')->value;
+        }
+        $this->post($url, $data)->assertRedirect($url.'/edit');
+        $this->assertSame('Migration test', $diary->refresh()->call_sign);
+        $this->post($url, $data)->assertForbidden();
+    }
+
     public function testAdminAndDiagnosticsStayPrivate(): void
     {
         $this->get('/admin')->assertForbidden();
