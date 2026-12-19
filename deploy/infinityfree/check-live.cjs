@@ -159,13 +159,20 @@ async function check(browser, origin = ORIGIN, fixtureVisit) {
     }
 }
 
+function reportLowScore(results, output) {
+    if (results['reCAPTCHA contact'] === 'rejected-score' && output) {
+        require('node:fs').appendFileSync(output, 'low_score=true\n');
+    }
+}
+
 async function main() {
     const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true });
     try {
         const results = await check(browser);
+        reportLowScore(results, process.env.GITHUB_OUTPUT);
         for (const [label, passed] of Object.entries(results)) {
             if (passed === 'rejected-score') {
-                console.log('::warning::reCAPTCHA recognized the token but rejected the automated guest for low score. Check the empty form in a regular browser.');
+                console.log('::warning::reCAPTCHA recognized the token but rejected the automated guest for low score. Waiting for the separate regular browser check.');
             } else if (passed === true) console.log(label + ' OK');
             else {
                 console.error('::error::' + label + ' not confirmed. Release remains live. Check manually.');
@@ -182,4 +189,4 @@ if (require.main === module) main().catch(() => {
     console.error('::error::Live browser checks incomplete. Release remains live. Check manually.');
     process.exitCode = 1;
 });
-module.exports = { check, emptyContact };
+module.exports = { check, emptyContact, reportLowScore };

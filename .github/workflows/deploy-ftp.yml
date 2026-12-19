@@ -81,6 +81,8 @@ jobs:
   # Independent checks can be retried without repeating the ZIP upload or switch.
   guest:
     needs: release
+    outputs:
+      low_score: ${{ steps.browser.outputs.low_score }}
     if: inputs.publish && needs.release.result == 'success' && needs.release.outputs.published_attempt != ''
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -90,6 +92,7 @@ jobs:
           persist-credentials: false
       - run: npm ci --prefix deploy/infinityfree --ignore-scripts --no-audit --no-fund
       - name: Verify live Google sign-in screen and reCAPTCHA as guest
+        id: browser
         timeout-minutes: 3
         run: node deploy/infinityfree/check-live.cjs
 
@@ -126,3 +129,38 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
         run: python3 -Bu deploy/infinityfree/google_check.py wait
+
+  recaptcha_browser:
+    needs: [release, guest]
+    if: >-
+      !cancelled() && inputs.publish && needs.guest.outputs.low_score == 'true' && needs.release.result == 'success' && needs.release.outputs.published_attempt != ''
+    name: reCAPTCHA (release attempt ${{ needs.release.outputs.published_attempt }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    env:
+      PUBLISHED_ATTEMPT: ${{ needs.release.outputs.published_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Prepare regular browser reCAPTCHA
+        id: captcha_prepare
+        timeout-minutes: 3
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT || '21' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
+        run: python3 -Bu deploy/infinityfree/google_check.py prepare --captcha
+      - name: Wait for regular browser reCAPTCHA
+        id: captcha_wait
+        timeout-minutes: 12
+        env:
+          CHECK_DIGEST: ${{ steps.captcha_prepare.outputs.digest }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT || '21' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
+        run: python3 -Bu deploy/infinityfree/google_check.py wait --captcha

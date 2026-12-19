@@ -11,7 +11,7 @@ use Illuminate\Database\QueryException;
 
 use App\Exceptions\AppException;
 use App\Http\Utilities;
-use App\Http\Middleware\GoogleLoginCheck;
+use App\Http\Middleware\DeploymentCheck;
 use App\Models\User;
 use App\Models\UserProvider;
 
@@ -369,7 +369,7 @@ class LoginController extends Controller
         $ticket = request()->attributes->get('googleCheck');
         abort_unless(is_string($ticket), 404);
         Session::invalidate();
-        $state = GoogleLoginCheck::PREFIX.Str::random(48);
+        $state = DeploymentCheck::PREFIX.Str::random(48);
         $redirect = $this->socialiteDriver('google')->with(['state' => $state])->redirect();
         Session::put(['state' => $state, 'checkTicket' => $ticket]);
         return $redirect;

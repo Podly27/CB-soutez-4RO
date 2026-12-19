@@ -14,6 +14,53 @@ use App\Mail\MessageMail;
 
 class MessageController extends Controller
 {
+    public function startCheck(Request $request, string $release)
+    {
+        $ticket = $request->attributes->get('captchaCheck');
+        abort_unless(is_string($ticket) && ! $request->user(), 403);
+        Session::invalidate();
+        Session::regenerateToken();
+        Session::put('captchaTicket', $ticket);
+        return response()->view('captcha-check', compact('release'))
+            ->header('X-Frame-Options', 'DENY');
+    }
+
+    public function finishCheck(Request $request, string $release)
+    {
+        $ticket = $request->attributes->get('captchaCheck');
+        abort_unless(is_string($ticket) && Session::pull('captchaTicket') === $ticket
+            && ! $request->user(), 403);
+        $tokens = ['_token', '_csrf', 'g-recaptcha-response'];
+        abort_unless($request->isMethod('post') && ! $request->except($tokens)
+            && ! $request->allFiles() && $request->filled($tokens), 422);
+        foreach ($tokens as $key) {
+            abort_unless(is_string($request->input($key)), 422);
+        }
+        abort_unless(hash_equals(csrf_token(), $request->input('_token'))
+            && Session::get('_csrf') === $request->input('_csrf'), 403);
+
+        // Only one browser may consume this release's ticket. Never create a missing file.
+        $file = base_path('.4ro-recaptcha-check');
+        abort_if(is_link($file), 409);
+        $handle = fopen($file, 'r+');
+        abort_unless($handle, 409);
+        try {
+            abort_unless(flock($handle, LOCK_EX | LOCK_NB) && stream_get_contents($handle) === $ticket, 409);
+            $result = $this->send($request);
+            $passed = $result->headers->get('X-4RO-Recaptcha') === 'verified'
+                && count(Session::get('messageErrors', [])) === 4;
+            Session::invalidate();
+            $proof = ($passed ? 'ok:' : 'failed:').$ticket;
+            rewind($handle);
+            abort_unless(fwrite($handle, $proof) === strlen($proof) && fflush($handle), 503);
+        } finally {
+            fclose($handle);
+        }
+        return $passed
+            ? response('4RO – reCAPTCHA ověřena. Zpráva nebyla odeslána.')
+            : response('4RO – reCAPTCHA nebyla potvrzena.', 422);
+    }
+
     public function send(Request $request)
     {
         try {
@@ -43,6 +90,11 @@ class MessageController extends Controller
                     $response->header('X-4RO-Recaptcha', 'verified');
                 }
                 return $response;
+            }
+
+            // Even a future change in the validation rules cannot send a test message.
+            if ($request->routeIs('captchaCheckFinish')) {
+                return response('Unexpected contact validation result.', 422);
             }
 
             $payload = [
@@ -87,7 +139,9 @@ class MessageController extends Controller
             if ($e instanceof RecaptchaScoreRejected && $request->isNotFilled(['name', 'email', 'subject', 'message'])) {
                 return redirect(route('index'))->header('X-4RO-Recaptcha', 'rejected-score');
             }
-            $this->storeLastException($e);
+            if (! $request->routeIs('captchaCheckFinish')) {
+                $this->storeLastException($e);
+            }
             return redirect(route('index'));
         }
     }

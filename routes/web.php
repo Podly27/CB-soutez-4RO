@@ -484,6 +484,14 @@ $router->get('/contact', [
     'as' => 'contact',
     'uses' => 'PageController@contact',
 ]);
+$router->get('/message/check/{release}', [
+    'as' => 'captchaCheckStart',
+    'uses' => 'MessageController@startCheck',
+]);
+$router->post('/message/check/{release}', [
+    'as' => 'captchaCheckFinish',
+    'uses' => 'MessageController@finishCheck',
+]);
 $router->post('/message', [
     'as' => 'message',
     'uses' => 'MessageController@send'

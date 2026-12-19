@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\GoogleLoginCheck;
+use App\Http\Middleware\DeploymentCheck;
 use App\Models\User;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -49,10 +49,10 @@ class GoogleLoginCheckTest extends TestCase
             $start->assertRedirect()->assertCookieMissing('XSRF-TOKEN');
             $this->assertSame('accounts.google.com', parse_url($start->headers->get('Location'), PHP_URL_HOST));
             parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $params);
-            $this->assertStringStartsWith(GoogleLoginCheck::PREFIX, $params['state']);
+            $this->assertStringStartsWith(DeploymentCheck::PREFIX, $params['state']);
             $this->assertSame(1, (int) DB::selectOne('SELECT @@session.tx_read_only AS ro')->ro);
             if ($scenario !== 'missing-session') {
-                $this->withCookie(GoogleLoginCheck::COOKIE, $start->getCookie(GoogleLoginCheck::COOKIE)->getValue());
+                $this->withCookie(DeploymentCheck::COOKIE, $start->getCookie(DeploymentCheck::COOKIE)->getValue());
             }
             $this->refreshApplication();
             $mock = new MockHandler([
@@ -76,7 +76,7 @@ class GoogleLoginCheckTest extends TestCase
                 return;
             }
             $callback->assertRedirect(self::START.'/finish');
-            $this->withCookie(GoogleLoginCheck::COOKIE, $callback->getCookie(GoogleLoginCheck::COOKIE)->getValue());
+            $this->withCookie(DeploymentCheck::COOKIE, $callback->getCookie(DeploymentCheck::COOKIE)->getValue());
             $this->refreshApplication();
             $this->get(self::START.'/finish')->assertOk();
             $this->assertSame('ok:'.$ticket, file_get_contents($file));

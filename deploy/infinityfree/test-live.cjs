@@ -89,3 +89,48 @@ test('loopback OAuth and contact checks with the actual form script', async t =>
         assert.deepEqual(unexpected, []);
     }
 });
+
+test('only a confirmed low score requests a browser check', t => {
+    const { reportLowScore } = require('./check-live.cjs');
+    const fs = require('node:fs');
+    const dir = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), '4ro-test-'));
+    const output = dir + '/output';
+    t.after(() => fs.rmSync(dir, { recursive: true }));
+    for (const result of [true, false, undefined]) {
+        reportLowScore({ 'reCAPTCHA contact': result }, output);
+    }
+    assert.equal(fs.existsSync(output), false);
+    reportLowScore({ 'reCAPTCHA contact': 'rejected-score' }, output);
+    assert.equal(readFileSync(output, 'utf8'), 'low_score=true\n');
+});
+
+test('browser fallback automatically posts only tokens to its isolated endpoint', async t => {
+    const component = readFileSync('resources/views/components/recaptcha.blade.php', 'utf8')
+        .match(/<script data-form=[^>]+>([\s\S]*?)<\/script>/)[1];
+    const pageTemplate = readFileSync('resources/views/captcha-check.blade.php', 'utf8');
+    const browser = await chromium.launch({
+        channel: process.env.PLAYWRIGHT_BROWSERS_PATH ? undefined : 'chrome', chromiumSandbox: true,
+    });
+    t.after(() => browser.close());
+    for (const mode of ['v3', 'enterprise']) {
+        const page = await browser.newPage();
+        const calls = [];
+        const url = 'http://127.0.0.1/message/check/releaseabcdef0-123-1';
+        const html = pageTemplate.replace('<x-recaptcha formId="contact-form"/>',
+            '<script>window.grecaptcha = {ready: fn=>fn(), execute: async ()=>"fixture"};' +
+            'window.grecaptcha.enterprise = window.grecaptcha;</script>' +
+            '<script data-form="contact-form" data-mode="' + mode + '" data-site="test" data-action="submit">' +
+            component + '</script>').replace(/ action="[^"]+"/, ' action="' + url + '"')
+            .replace('@csrf', '<input type="hidden" name="_token" value="token">')
+            .replace('{{ Utilities::getCsrfToken() }}', 'csrf');
+        await page.route('**/*', route => {
+            const req = route.request();
+            calls.push([req.method(), req.url(), req.postData()]);
+            return route.fulfill({ contentType: 'text/html', body: req.method() === 'GET' ? html : 'finished' });
+        });
+        await page.goto(url, { waitUntil: 'commit' });
+        await page.getByText('finished').waitFor({ timeout: 5000 });
+        assert.deepEqual(calls, [['GET', url, null], ['POST', url, '_token=token&_csrf=csrf&g-recaptcha-response=fixture']]);
+        await page.close();
+    }
+});
