@@ -1,5 +1,6 @@
 """Build two InfinityFree archives. Only the explicit publish command uses FTPS."""
 import argparse
+from contextlib import contextmanager
 import ftplib
 import hashlib
 import io
@@ -137,29 +138,36 @@ def package(archive, name):
     return data, json.dumps(rows, separators=(',', ':')).encode()
 
 
-def make_page(name, digest, manifest, expires):
-    controller(name)
+def make_page(name, digest, manifest, expires, previous, nonce):
+    controller(previous)
+    cleanup = Path(__file__).with_name('cleanup.php.in').read_text()
     return (Path(__file__).with_name('unpack.php.in').read_text()
+            .replace('@CLEANUP@', cleanup).replace('@PREVIOUS@', previous)
+            .replace('@CONTROLLER@', hashlib.sha256(controller(name)).hexdigest())
             .replace('@RELEASE@', name).replace('@ZIP@', digest)
             .replace('@MANIFEST@', hashlib.sha256(manifest).hexdigest())
-            .replace('@NONCE@', secrets.token_hex(24))
+            .replace('@NONCE@', nonce)
             .replace('@EXPIRES@', str(expires)).encode())
 
 
-def unpack(transfer, name, data, manifest):
+@contextmanager
+def unpack(transfer, name, data, manifest, previous):
     digest = hashlib.sha256(data).hexdigest()
     prefix = name + '/'
     guard = prefix + '.htaccess'
     transfer.run(lambda ftp: ftp.mkd(name))
     transfer.upload(guard, DENY)
     require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection not verified')
+    inventory = {'release': name, 'files': [row[0] for row in json.loads(manifest)]}
+    transfer.upload(prefix + '.4ro-release.json', json.dumps(inventory).encode())
     transfer.upload(prefix + 'application.zip', data)
     transfer.upload(prefix + 'manifest.json', manifest)
     transfer.upload(prefix + 'progress.txt', b'0')
     page = 'unpack-' + secrets.token_hex(20) + '.php'
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         print('::add-mask::' + page, flush=True)
-    script = make_page(name, digest, manifest, int(time.time()) + 1200)
+    nonce = secrets.token_hex(24)
+    script = make_page(name, digest, manifest, int(time.time()) + 1500, previous, nonce)
     staged = prefix + 'prepare.php'
     transfer.upload(staged, script)
     require(transfer.run(lambda ftp: read_remote(ftp, staged)) == script, 'Invalid unpacker')
@@ -178,11 +186,36 @@ def unpack(transfer, name, data, manifest):
                 print('Extraction and verification steps:', int(status), flush=True)
         else:
             raise RuntimeError('Browser confirmation or extraction timed out')
+        for temp in ('application.zip', 'manifest.json'):
+            transfer.run(lambda ftp: ftp.delete(prefix + temp))
+        require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection changed')
+        # Resume only after switch() has verified the live controller over FTPS.
+        yield
+        transfer.upload(prefix + 'switched.txt', nonce.encode())
+        print('Checking live release before cleanup. Keeping rollback:', previous, flush=True)
+        for _ in range(24):
+            transfer.sleep(10)
+            status = transfer.run(lambda ftp: read_remote(ftp, prefix + 'progress.txt'))
+            if status in (('ready-' + digest).encode(), b'healthy'):
+                continue
+            if status == b'failed':
+                raise RuntimeError('Health check failed after switch. Check live site and rollback.')
+            result = re.fullmatch(rb'done-([0-9]+)-([0-9]+)', status)
+            if result:
+                print('Removed releases:', int(result[1]), 'Unrecognized or protected:', int(result[2]))
+            elif status in (b'skipped', b'cleanup-error'):
+                print('::warning::Live check passed but cleanup was skipped or incomplete.')
+            else:
+                raise RuntimeError('Unexpected post-switch status. Check live site.')
+            break
+        else:
+            raise RuntimeError('No final confirmation after switch. Check live site and cleanup.')
+        require(transfer.run(lambda ftp: read_remote(ftp, ENTRY)) == controller(name),
+                'Live version changed after switch')
+        for temp in ('switched.txt', 'progress.txt', 'unpack.lock'):
+            transfer.run(lambda ftp: ftp.delete(prefix + temp))
     finally:
         transfer.run(lambda ftp: ftp.delete(page))
-    for temp in ('application.zip', 'manifest.json', 'progress.txt', 'unpack.lock'):
-        transfer.run(lambda ftp: ftp.delete(prefix + temp))
-    require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection changed')
 
 
 def stage(connect, out, name, before_switch=lambda: None, sleep=time.sleep):
@@ -202,7 +235,11 @@ def _stage(transfer, out, name, before_switch):
     require(active and controller(active[1].decode()) == previous, 'Unexpected live controller')
     require(previous != entry, 'Already active')
     data, manifest = package(out / 'application.zip', name)
-    unpack(transfer, name, data, manifest)
+    with unpack(transfer, name, data, manifest, active[1].decode()):
+        switch_release(transfer, name, before_switch, previous, entry)
+
+
+def switch_release(transfer, name, before_switch, previous, entry):
     candidate = name + '/next.php'
     transfer.upload(candidate, entry)
     attempted = False
@@ -215,7 +252,7 @@ def _stage(transfer, out, name, before_switch):
         require(read_remote(ftp, candidate) == entry, 'Controller upload failed')
         before_switch()
         require(read_remote(ftp, ENTRY) == previous, 'Live version changed during upload')
-        print('Previous release:', active[1].decode(), 'Next release:', name, flush=True)
+        print('Switching to:', name, flush=True)
         attempted = True
         ftp.rename(candidate, ENTRY)
         require(read_remote(ftp, ENTRY) == entry, 'Verify live controller manually')

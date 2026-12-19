@@ -1,0 +1,125 @@
+// Only these two verified deployments predate the workflow's ownership records.
+const LEGACY = ['release59edf1a-50467069071-1', 'releasef37334d-50475530345-1'];
+const LIVE = '@RELEASE@';
+const PREVIOUS = '@PREVIOUS@';
+
+function stillLive(): bool {
+    clearstatcache();
+    $entry = __DIR__ . '/public/index.php';
+    return !is_link($entry) && hash_file('sha256', $entry) === '@CONTROLLER@';
+}
+
+function rollbackAvailable(): bool {
+    $dir = __DIR__ . '/' . PREVIOUS;
+    if (PREVIOUS === LIVE || is_link($dir) || !is_dir($dir)) return false;
+    if (is_link("$dir/.htaccess") || !is_file("$dir/.htaccess")
+        || file_get_contents("$dir/.htaccess") !== "Deny from all\n") return false;
+    foreach (['bootstrap/app.php', 'vendor/autoload.php', 'routes/web.php',
+              'vendor/laravel/framework/src/Illuminate/Foundation/Application.php'] as $file) {
+        if (!is_file("$dir/$file") || realpath("$dir/$file") !== "$dir/$file") return false;
+    }
+    return in_array(PREVIOUS, LEGACY, true)
+        || (!is_link("$dir/.4ro-healthy") && is_file("$dir/.4ro-healthy")
+            && file_get_contents("$dir/.4ro-healthy") === PREVIOUS);
+}
+
+function olderRelease(string $name): bool {
+    $pattern = '/^release[0-9a-f]{7}-([1-9][0-9]{0,17})-([1-9][0-9]{0,8})$/D';
+    return $name !== LIVE && $name !== PREVIOUS
+        && preg_match($pattern, LIVE, $current) && preg_match($pattern, $name, $other)
+        && [(int) $other[1], (int) $other[2]] < [(int) $current[1], (int) $current[2]];
+}
+
+// Walk only an immediate child of htdocs. Reject the entire tree before any
+// deletion if it contains links, runtime data or files outside its inventory.
+function removalPlan(string $name): ?array {
+    if (!olderRelease($name)) return null;
+    $dir = __DIR__ . '/' . $name;
+    if (is_link($dir) || !is_dir($dir) || realpath($dir) !== $dir
+        || is_link("$dir/.htaccess") || !is_file("$dir/.htaccess")
+        || file_get_contents("$dir/.htaccess") !== "Deny from all\n") return null;
+    $record = "$dir/.4ro-release.json";
+    $legacy = in_array($name, LEGACY, true);
+    if (!$legacy) {
+        if (is_link($record) || !is_file($record)) return null;
+        $inventory = json_decode(file_get_contents($record), true);
+        if (($inventory['release'] ?? '') !== $name || !is_array($inventory['files'] ?? null)) return null;
+        $allowed = array_fill_keys($inventory['files'], true);
+    }
+    $temporary = ['.4ro-release.json', '.4ro-healthy', 'progress.txt', 'progress.txt.tmp',
+        'unpack.lock', 'application.zip', 'manifest.json', 'prepare.php', 'next.php', 'switched.txt'];
+    $files = [];
+    $paths = [];
+    $tree = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+    foreach (new RecursiveIteratorIterator($tree, RecursiveIteratorIterator::CHILD_FIRST) as $item) {
+        $path = $item->getPathname();
+        $relative = substr($path, strlen($dir) + 1);
+        if ($item->isLink() || (!$item->isDir() && !$item->isFile())
+            || preg_match('~^(?:storage|public)(?:/|$)|(?:^|/)[.]env|[.](?:sql|sqlite|log)$~i', $relative)) return null;
+        if ($item->isDir() && !in_array(explode('/', $relative, 2)[0],
+            ['app', 'bootstrap', 'config', 'database', 'resources', 'routes', 'vendor'], true)) return null;
+        if ($relative === '.htaccess' || $path === $record) continue;
+        if ($item->isFile() && !str_contains($relative, '/')
+            && !in_array($relative, ['composer.json', 'composer.lock'], true)
+            && !in_array($relative, $temporary, true)) return null;
+        if ($item->isFile() && !in_array($relative, ['bootstrap/cache/packages.php', 'bootstrap/cache/services.php'], true)) {
+            if ($legacy) {
+                if (!str_ends_with($relative, '/.gitkeep')) $files[] = $relative;
+            } elseif (!isset($allowed[$relative]) && !in_array($relative, $temporary, true)) {
+                return null;
+            }
+        }
+        $paths[] = $path;
+    }
+    if ($legacy) {
+        // Sorted paths of both archived builds, excluding optional empty placeholders.
+        $files[] = '.htaccess';
+        sort($files, SORT_STRING);
+        if (hash('sha256', implode("\n", $files)) !== '732bdb93d5e81139c410aa0aae936203c86fa6f29d5236b667e738c94c82a5db') return null;
+    }
+    if (is_file($record)) $paths[] = $record;
+    $paths[] = "$dir/.htaccess";
+    $paths[] = $dir;
+    return $paths;
+}
+
+function pruneReleases(): string {
+    checkStep(stillLive());
+    if (!rollbackAvailable()) return 'skipped';
+    $removed = 0;
+    $kept = 0;
+    foreach (scandir(__DIR__) as $name) {
+        if (!olderRelease($name)) continue;
+        $plan = removalPlan($name);
+        if ($plan === null) {
+            $kept++;
+            continue;
+        }
+        foreach ($plan as $i => $path) {
+            if ($i % 100 === 0) checkStep(stillLive() && rollbackAvailable());
+            checkStep(!is_link($path) && realpath($path) === $path);
+            checkStep(is_dir($path) ? rmdir($path) : unlink($path));
+        }
+        $removed++;
+    }
+    return "done-$removed-$kept";
+}
+
+function healthyRelease(): bool {
+    // Use the installed Laravel kernel and production configuration, without
+    // forwarding browser cookies or persisting the health check's session.
+    define('LARAVEL_START', microtime(true));
+    $_SERVER['SESSION_DRIVER'] = $_ENV['SESSION_DRIVER'] = 'array';
+    $app = require __DIR__ . '/' . LIVE . '/bootstrap/app.php';
+    $app->useEnvironmentPath(__DIR__);
+    $app->usePublicPath(__DIR__ . '/public');
+    $app->useStoragePath(__DIR__ . '/storage');
+    $request = Illuminate\Http\Request::create('https://4ro.infinityfreeapp.com/health', 'GET');
+    $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
+    $health = json_decode($response->getContent(), true);
+    if ($response->getStatusCode() !== 200 || ($health['status'] ?? '') !== 'ok') return false;
+    foreach (['db_connect_ok', 'vendor_present', 'storage_writable', 'cache_writable', 'logs_writable'] as $key) {
+        if (($health[$key] ?? false) !== true) return false;
+    }
+    return true;
+}

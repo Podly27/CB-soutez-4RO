@@ -26,6 +26,7 @@ class Server:
         self.connect = Mock(return_value=self)
         self.delays = []
         self.status = None
+        self.final_status = b"done-1-0"
         self.switch = self.activate
 
     def deploy(self, out, before_switch=lambda: None):
@@ -39,6 +40,9 @@ class Server:
         path = command.split(' ', 1)[1]
         assert path.startswith(NEW + '/') and str(Path(path).parent) in self.dirs
         self.files[path] = stream.read()
+        if path == NEW + '/switched.txt':
+            assert self.files[ENTRY] == controller(NEW)
+            self.files[NEW + '/progress.txt'] = self.final_status
 
     def retrbinary(self, command, write):
         write(self.files[command.split(' ', 1)[1]])
@@ -122,7 +126,7 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
 
         def interrupt(command, stream):
             commands.append(command)
-            if len(commands) == 2:
+            if len(commands) == 3:
                 server.files[command[5:]] = stream.read(1)
                 raise ConnectionResetError()
             store(command, stream)
@@ -132,9 +136,9 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         self.assertEqual(server.delays, [2])
         self.assertEqual(server.connect.call_count, 2)
         self.assertEqual(server.close.call_count, 2)
-        self.assertEqual(commands[:3], ['STOR ' + NEW + '/' + p for p in
-                                       ('.htaccess', 'application.zip', 'application.zip')])
-        self.assertEqual(len(commands), 7)
+        self.assertEqual(commands[:4], ['STOR ' + NEW + '/' + p for p in
+                                       ('.htaccess', '.4ro-release.json', 'application.zip', 'application.zip')])
+        self.assertEqual(len(commands), 9)
         self.assertFalse(any(n.endswith('.zip') for n in server.files))
 
     def test_browser_unpack(self):
@@ -149,7 +153,7 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
             state = root / 'progress.txt'
             state.write_text('0')
             page = Path(tmp) / 'unpack.php'
-            page.write_bytes(make_page(NEW, digest, manifest, int(time.time()) + 600))
+            page.write_bytes(make_page(NEW, digest, manifest, int(time.time()) + 600, OLD, 'abcdef'))
 
             def request(method, nonce=''):
                 return subprocess.check_output(['php', '-r',
@@ -242,6 +246,14 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         server.switch.assert_called_once()
         self.assertEqual(server.files[ENTRY], controller(OLD))
 
+    def test_post_switch_health_failure(self):
+        server = Server()
+        server.final_status = b'failed'
+        with self.assertRaisesRegex(RuntimeError, 'Health check failed after switch'):
+            server.deploy(self.out)
+        self.assertEqual(server.files[ENTRY], controller(NEW))
+        self.assertFalse(any(n.startswith('unpack-') for n in server.files))
+
     def test_refused_switch(self):
         server = Server()
         def deny(*args):
@@ -249,6 +261,7 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         server.switch = deny
         with self.assertRaises(OSError):
             server.deploy(self.out)
+        self.assertNotIn(NEW + '/switched.txt', server.files)
         self.assertEqual(server.files[ENTRY], controller(OLD))
 
     def test_concurrent_switch(self):
@@ -265,6 +278,115 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         with self.assertRaises(RuntimeError):
             server.deploy(self.out)
         self.assertFalse(server.dirs)
+
+
+
+class CleanupTest(unittest.TestCase):
+    """Run the exact generated PHP page on isolated synthetic releases."""
+
+    previous = 'releaseab12cde-121-1'
+    old = 'release1234567-120-1'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'public').mkdir()
+        (self.root / ENTRY).write_bytes(controller(NEW))
+        (self.root / '.env').write_text('keep')
+        (self.root / 'storage').mkdir()
+        (self.root / 'storage/data').write_text('keep')
+        self.active = self.release(NEW)
+        self.backup = self.release(self.previous)
+        self.stale = self.release(self.old)
+        self.state = self.active / 'progress.txt'
+        self.state.write_text('ready-digest')
+        self.signal = self.active / 'switched.txt'
+        self.signal.write_text('nonce')
+
+    def release(self, name):
+        folder = self.root / name
+        folder.mkdir()
+        (folder / '.htaccess').write_bytes(DENY)
+        paths = ['bootstrap/app.php', 'vendor/autoload.php', 'routes/web.php',
+                 'vendor/laravel/framework/src/Illuminate/Foundation/Application.php',
+                 'vendor/symfony/Session/Storage/Handler.php']
+        for path in paths:
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_text('fixture')
+        (folder / '.4ro-release.json').write_text(json.dumps({'release': name, 'files': paths}))
+        (folder / '.4ro-healthy').write_text(name)
+        return folder
+
+    def request(self, healthy=True):
+        page = make_page(NEW, 'digest', b'[]', int(time.time()) + 600, self.previous, 'nonce')
+        # Stub the Laravel kernel only. Exercise the real gating and deletion code.
+        page = page.replace(b'function healthyRelease(): bool {',
+                            b'function healthyRelease(): bool { return ' +
+                            (b'true' if healthy else b'false') + b';')
+        (self.root / 'unpack.php').write_bytes(page)
+        subprocess.check_output(['php', '-r',
+            "$_SERVER['REQUEST_METHOD']='POST'; $_POST['confirm']='nonce'; require 'unpack.php';"],
+            cwd=self.root)
+        self.assertEqual((self.root / '.env').read_text(), 'keep')
+        self.assertEqual((self.root / 'storage/data').read_text(), 'keep')
+        self.assertTrue(self.active.is_dir())
+        self.assertTrue(self.backup.is_dir())
+        return self.state.read_text()
+
+    def test_keep_actual_rollback_and_newer_attempts(self):
+        newer = self.release('release1234567-123-2')
+        interrupted = self.release('releaseabcdef0-122-1')
+        (interrupted / '.4ro-healthy').unlink()
+        (interrupted / 'bootstrap/app.php').unlink()
+        (interrupted / 'application.zip').write_bytes(b'partial')
+        self.assertEqual(self.request(), 'done-2-0')
+        self.assertFalse(self.stale.exists())
+        self.assertFalse(interrupted.exists())
+        self.assertTrue(newer.is_dir())
+        self.assertTrue((self.backup / 'vendor/autoload.php').is_file())
+        self.assertEqual((self.root / ENTRY).read_bytes(), controller(NEW))
+
+    def test_unknown_files_links_and_unmanaged_names_are_untouched(self):
+        (self.stale / 'app').mkdir()
+        (self.stale / 'app/extra.txt').write_text('keep')
+        linked = self.release('release1234567-119-1')
+        (linked / 'vendor/data').symlink_to(self.root / 'storage')
+        (self.root / 'release1234567-118-1').symlink_to(self.backup)
+        unmanaged = self.release('release1234567-117-1')
+        (unmanaged / '.4ro-release.json').unlink()
+        secret = self.release('release1234567-116-1')
+        (secret / '.env').write_text('keep')
+        other = self.release('release1234567-115-1-copy')
+        self.assertEqual(self.request(), 'done-0-5')
+        for folder in [self.stale, linked, unmanaged, secret, other]:
+            self.assertTrue((folder / 'bootstrap/app.php').is_file())
+
+    def test_no_switch_confirmation(self):
+        self.signal.unlink()
+        self.assertEqual(self.request(), 'ready-digest')
+        self.assertTrue(self.stale.exists())
+
+    def test_health_failure(self):
+        (self.active / '.4ro-healthy').unlink()
+        self.assertEqual(self.request(False), 'failed')
+        self.assertFalse((self.active / '.4ro-healthy').exists())
+        self.assertTrue(self.stale.exists())
+
+    def test_unconfirmed_rollback(self):
+        (self.backup / '.4ro-healthy').unlink()
+        self.assertEqual(self.request(), 'skipped')
+        self.assertTrue(self.stale.exists())
+
+    def test_incomplete_rollback(self):
+        (self.backup / 'vendor/autoload.php').unlink()
+        self.assertEqual(self.request(), 'skipped')
+        self.assertTrue(self.stale.exists())
+
+    def test_live_changed(self):
+        (self.root / ENTRY).write_bytes(controller(self.old))
+        self.assertEqual(self.request(), 'failed')
+        self.assertTrue(self.stale.exists())
 
 
 if __name__ == '__main__':

@@ -19,10 +19,11 @@ function progress(string $value): void {
     checkStep(file_put_contents($state . '.tmp', $value) === strlen($value));
     checkStep(rename($state . '.tmp', $state));
 }
-function button(bool $resume): void {
+@CLEANUP@
+function button(bool $resume, int $delay = 0): void {
     echo '<form method="post"><input type="hidden" name="confirm" value="@NONCE@">';
     echo '<button>Rozbalit a ověřit vydání 4RO</button></form>';
-    if ($resume) echo '<script>document.forms[0].submit()</script>';
+    if ($resume) echo "<script>setTimeout(() => document.forms[0].submit(), $delay)</script>";
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || ($_POST['confirm'] ?? '') !== '@NONCE@') {
     echo '<h1>4RO · @RELEASE@</h1>';
@@ -33,6 +34,22 @@ $lock = fopen($root . '/unpack.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) exit('Rozbalování už probíhá.');
 try {
     $pos = file_get_contents($state);
+    if ($pos === 'ready-@ZIP@') {
+        if (!is_file("$root/switched.txt") || file_get_contents("$root/switched.txt") !== '@NONCE@') {
+            echo 'Čekám na potvrzení přepnutí z GitHub Actions.';
+            button(true, 4000);
+            exit;
+        }
+        checkStep(stillLive() && healthyRelease() && stillLive());
+        checkStep(file_put_contents("$root/.4ro-healthy", LIVE) === strlen(LIVE));
+        progress('healthy');
+        try {
+            progress(pruneReleases());
+        } catch (Throwable $e) {
+            progress('cleanup-error');
+        }
+        exit('Kontrola aplikace skončila. Výsledek úklidu najdete v GitHub Actions.');
+    }
     if (!ctype_digit($pos)) exit('Rozbalování skončilo. Zkontrolujte GitHub Actions.');
     $pos = (int) $pos;
     $zip = $root . '/application.zip';
@@ -71,7 +88,9 @@ try {
     fclose($fp);
     if ($pos === 2 * $total) {
         progress('ready-@ZIP@');
-        exit('Soubory jsou ověřené. Dokončení zkontrolujte v GitHub Actions.');
+        echo 'Soubory jsou ověřené. Nechte kartu otevřenou až do dokončení úklidu.';
+        button(true, 4000);
+        exit;
     }
     progress((string) $pos);
     echo 'Zpracováno ' . $pos . ' / ' . (2 * $total);
@@ -79,5 +98,5 @@ try {
 } catch (Throwable $e) {
     progress('failed');
     http_response_code(500);
-    echo 'Ověření vydání selhalo. Web nebyl přepnut.';
+    echo 'Ověření vydání selhalo. Zkontrolujte aktivní verzi v GitHub Actions.';
 }
