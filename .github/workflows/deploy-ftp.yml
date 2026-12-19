@@ -3,9 +3,14 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish ZIP to 4ro.infinityfreeapp.com (browser confirmation required)
+        description: Publish ZIP to 4ro.infinityfreeapp.com
         type: boolean
         default: false
+        required: true
+      auto_confirm:
+        description: Confirm extraction in Chrome automatically (disable for manual confirmation)
+        type: boolean
+        default: true
         required: true
 
 permissions:
@@ -35,6 +40,11 @@ jobs:
       - run: composer check-platform-reqs --no-dev
       - name: Verify ZIP extraction, rollback and cleanup offline with PHP 8.4
         run: python3 -B deploy/infinityfree/test_release.py
+      - name: Test browser confirmation on loopback only
+        if: inputs.auto_confirm
+        run: |
+          npm ci --prefix deploy/infinityfree --ignore-scripts --no-audit --no-fund
+          python3 -B deploy/infinityfree/test_browser.py -v
       - name: Build application and separate front controller
         run: python3 deploy/infinityfree/release.py build "$RUNNER_TEMP/4ro"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -46,6 +56,7 @@ jobs:
       - name: Upload ZIP over FTPS, switch, check health and roll back or clean up
         if: inputs.publish && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
+          AUTO_CONFIRM: ${{ inputs.auto_confirm }}
           GH_TOKEN: ${{ github.token }}
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_PORT: ${{ secrets.FTP_PORT || '21' }}

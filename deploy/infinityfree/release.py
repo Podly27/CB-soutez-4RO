@@ -150,8 +150,43 @@ def make_page(name, digest, manifest, expires, previous, nonce):
             .replace('@EXPIRES@', str(expires)).encode())
 
 
+def start_browser(page, name, nonce, origin='https://4ro.infinityfreeapp.com'):
+    # Do not inherit GitHub/FTP secrets or put the private URL in process arguments.
+    env = {k: os.environ[k] for k in ('PATH', 'HOME', 'TMPDIR', 'PLAYWRIGHT_BROWSERS_PATH')
+           if k in os.environ}
+    child = subprocess.Popen(['node', str(Path(__file__).with_name('confirm.cjs'))],
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, env=env, text=True)
+    try:
+        print(json.dumps(dict(origin=origin, page=page, name=name, nonce=nonce)),
+              file=child.stdin, flush=True)
+    except OSError:
+        stop_browser(child)
+        raise
+    return child
+
+
+def stop_browser(child):
+    if child is None:
+        return
+    try:
+        child.stdin.close()
+    except BrokenPipeError:
+        pass
+    try:
+        child.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
+def manual_confirmation(name):
+    print(f'Open the new unpack-*.php in /htdocs on https://4ro.infinityfreeapp.com/ '
+          f'and confirm {name} within the original 20-minute window. Keep the tab open.', flush=True)
+
+
 @contextmanager
-def unpack(transfer, name, data, manifest, previous):
+def unpack(transfer, name, data, manifest, previous, confirm):
     digest = hashlib.sha256(data).hexdigest()
     prefix = name + '/'
     guard = prefix + '.htaccess'
@@ -173,19 +208,35 @@ def unpack(transfer, name, data, manifest, previous):
     require(transfer.run(lambda ftp: read_remote(ftp, staged)) == script, 'Invalid unpacker')
     # Never print the private URL in public Actions logs.
     transfer.run(lambda ftp: ftp.rename(staged, page))
+    browser = None
     try:
-        print(f'Open the new unpack-*.php in /htdocs on https://4ro.infinityfreeapp.com/ '
-              f'and confirm {name} within 20 minutes. Keep the tab open.', flush=True)
+        if confirm is not None:
+            print('Starting browser confirmation for', name, flush=True)
+            try:
+                browser = confirm(page, name, nonce)
+            except OSError:
+                print('::warning::Browser unavailable. Manual confirmation required.')
+        if browser is None:
+            manual_confirmation(name)
+        last_status, stalled = b'0', 0
         for _ in range(120):
             transfer.sleep(10)
             status = transfer.run(lambda ftp: read_remote(ftp, prefix + 'progress.txt'))
             if status == ('ready-' + digest).encode():
                 break
             require(status.isdigit(), 'Server failed to verify ZIP contents or previous release')
+            stalled = stalled + 1 if status == last_status else 0
+            last_status = status
+            if browser is not None and (browser.poll() is not None or stalled >= 9):
+                stop_browser(browser)
+                browser = None
+                print('::warning::Browser stopped. Manual confirmation required.')
+                manual_confirmation(name)
             if status != b'0':
                 print('Extraction and verification steps:', int(status), flush=True)
         else:
             raise RuntimeError('Browser confirmation or extraction timed out')
+        require(browser is None or browser.poll() is None, 'Browser closed before switch')
         for temp in ('application.zip', 'manifest.json'):
             transfer.run(lambda ftp: ftp.delete(prefix + temp))
         require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection changed')
@@ -214,6 +265,7 @@ def unpack(transfer, name, data, manifest, previous):
         for temp in ('switched.txt', 'progress.txt', 'unpack.lock', 'rollback.php'):
             transfer.run(lambda ftp: ftp.delete(prefix + temp))
     finally:
+        stop_browser(browser)
         try:
             transfer.run(lambda ftp: ftp.delete(page))
         except ftplib.all_errors:
@@ -258,15 +310,15 @@ def wait_for_health(transfer, prefix, digest):
     return False
 
 
-def stage(connect, out, name, before_switch=lambda: None, sleep=time.sleep):
+def stage(connect, out, name, before_switch=lambda: None, sleep=time.sleep, confirm=None):
     transfer = Transfer(connect, sleep)
     try:
-        _stage(transfer, out, name, before_switch)
+        _stage(transfer, out, name, before_switch, confirm)
     finally:
         transfer.close()
 
 
-def _stage(transfer, out, name, before_switch):
+def _stage(transfer, out, name, before_switch, confirm):
     entry = controller(name)
     with ZipFile(out / 'entry.zip') as z:
         require(z.namelist() == [ENTRY] and z.read(ENTRY) == entry, 'Wrong entry archive')
@@ -275,7 +327,7 @@ def _stage(transfer, out, name, before_switch):
     require(active and controller(active[1].decode()) == previous, 'Unexpected live controller')
     require(previous != entry, 'Already active')
     data, manifest = package(out / 'application.zip', name)
-    with unpack(transfer, name, data, manifest, active[1].decode()):
+    with unpack(transfer, name, data, manifest, active[1].decode(), confirm):
         candidate = name + '/next.php'
         transfer.upload(candidate, entry)
         print('Switching to:', name, flush=True)
@@ -324,7 +376,8 @@ def publish(out, name):
         require(current.strip() == env['GITHUB_SHA'], 'main moved during deployment')
 
     check_main()
-    stage(lambda: connect_ftps(env), out, name, check_main)
+    confirm = start_browser if env.get('AUTO_CONFIRM') == 'true' else None
+    stage(lambda: connect_ftps(env), out, name, check_main, confirm=confirm)
 
 
 if __name__ == '__main__':

@@ -9,7 +9,7 @@ import ssl
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 from release import DENY, ENTRY, build, controller, make_page, package, stage
@@ -133,6 +133,47 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         self.assertEqual(server.files['storage/app/file'], b'keep')
         with self.assertRaises(RuntimeError):
             server.deploy(self.out)
+
+    def test_browser_lifetime(self):
+        for status in (b'done-1-0', b'failed'):
+            server = Server()
+            server.final_status = status
+            child = Mock()
+            child.poll.return_value = None
+            confirm = Mock(return_value=child)
+
+            def before_switch():
+                child.stdin.close.assert_not_called()
+
+            def run():
+                stage(server.connect, self.out, NEW, before_switch, sleep=lambda _: None, confirm=confirm)
+
+            if status == b'failed':
+                with self.assertRaisesRegex(RuntimeError, 'Restored ' + OLD):
+                    run()
+            else:
+                run()
+            confirm.assert_called_once()
+            page, release, nonce = confirm.call_args.args
+            self.assertRegex(page, r'^unpack-[a-f0-9]{40}[.]php$')
+            self.assertEqual(release, NEW)
+            self.assertRegex(nonce, r'^[a-f0-9]{48}$')
+            child.stdin.close.assert_called_once()
+            self.assertNotIn(page, server.files)
+
+    def test_browser_blocked_without_confirmation(self):
+        stalled = Mock()
+        stalled.poll.return_value = None
+        for confirm in (Mock(side_effect=OSError()), Mock(return_value=Mock()), Mock(return_value=stalled)):
+            server = Server()
+            server.status = b'0'
+            with self.assertRaisesRegex(RuntimeError, 'timed out'):
+                with patch("builtins.print"):
+                    stage(server.connect, self.out, NEW, sleep=lambda _: None, confirm=confirm)
+            self.assertEqual(server.files[ENTRY], controller(OLD))
+            self.assertNotIn(NEW + '/switched.txt', server.files)
+            confirm.assert_called_once()
+        stalled.stdin.close.assert_called_once()
 
     def test_interrupted_upload(self):
         server = Server()

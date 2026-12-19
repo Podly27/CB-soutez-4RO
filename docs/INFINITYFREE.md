@@ -8,10 +8,24 @@ Zápis do `main` sám nic nenasazuje. Spusťte **Actions → InfinityFree → Ru
 
 1. Ověřte aktuální zálohu webu a databáze, volné místo i počet dostupných souborů. Poznamenejte si aktivní vydání a uložte kopii `htdocs/public/index.php` pro návrat. Připravte si přístup do správce souborů účtu 4RO.
 2. Zapněte `publish`. Po testech a sestavení přenese GitHub přes FTPS ochranný `.htaccess`, ZIP, seznam kontrolních součtů, soubor s průběhem a dočasnou PHP stránku. Používá ověřený certifikát a tajné hodnoty `FTP_HOST`, `FTP_USERNAME`, `FTP_PASSWORD`. Výchozí port je 21 a kořen je `/htdocs`.
-3. Až krok **Upload ZIP over FTPS** vypíše výzvu, obnovte ve správci souborů výpis `/htdocs`. Zkopírujte název právě vytvořeného `unpack-<náhodný řetězec>.php` a připojte jej za `https://4ro.infinityfreeapp.com/`. Odkaz nesdílejte. Otevřete jej v běžném prohlížeči, porovnejte identifikátor vydání s výpisem běhu a klikněte na **Rozbalit a ověřit vydání 4RO**. Nechte kartu otevřenou až do dokončení kontroly aplikace a úklidu. Na potvrzení a celé rozbalení je dohromady 20 minut.
+3. Ponechte zapnuté `auto_confirm` (výchozí volba). Po přenosu GitHub spustí Chrome v samostatné relaci. Na dočasné stránce 4RO ověří adresu, identifikátor vydání a náhodný kód formuláře. Potvrdí rozbalení a ponechá stránku otevřenou až do ukončení kontroly. Pokud se v logu objeví `Manual confirmation required`, pokračujte podle oddílu **Ruční potvrzení**.
 4. PHP zpracuje soubory po dávkách v nové chráněné složce. Ověří SHA-256 archivu a seznamu a ve druhém průchodu znovu přečte a ověří každý rozbalený soubor. Stránka nepřijímá vlastní archivy ani cesty a nemůže přepnout web. Ověření souborů ještě neznamená dokončené nasazení.
 5. GitHub zkontroluje nový vstupní soubor, aktuálnost `main` a nezměněný živý vstupní soubor. Pak přejmenuje připravený soubor na `public/index.php`, ověří jeho obsah a potvrdí přepnutí dočasné stránce. Ta automaticky ověří aplikaci a provede úklid. GitHub zaznamená výsledek, odstraní pomocné soubory a dočasnou stránku. Vyčkejte na výsledek v Actions.
 6. Ověřte [stav aplikace](https://4ro.infinityfreeapp.com/health), úvodní stránku, výsledky, profil a administraci. Vyzkoušejte přihlášení Google a reCAPTCHA jako host. Prázdný kontakt musí po ověření vrátit chyby povinných polí bez odeslání e-mailu.
+
+### Jak funguje automatické potvrzení
+
+Při `publish=false` a zapnutém `auto_confirm` se Chrome zkouší pouze na `127.0.0.1` s dočasnou PHP stránkou a testovacími daty. Krok ověřuje i odmítnutí nesprávného kódu. Selhání této zkoušky zastaví běh před přenosem.
+
+Při ostrém vydání prohlížeč dostane adresu a kód přes standardní vstup. Nedostane přístupové údaje FTPS ani token GitHubu. Potvrzení je vázáno na konkrétní formulář a přesnou cestu na HTTPS doméně 4RO. O přepnutí dál rozhoduje nasazovací skript podle výsledku ověření souborů a předchozí verze přes FTPS.
+
+[Ochrana bezplatného hostingu](https://forum.infinityfree.com/t/browser-security-system-features-and-limitations/49353) může automatizovaný přístup odmítnout. Chrome používá běžný JavaScript a cookies. Workflow nevytváří ověřovací cookies za poskytovatele ani nevypíná ochranu. Úspěšný místní test nezaručuje dostupnost z IP adresy GitHubu.
+
+### Ruční potvrzení
+
+Pro původní postup vypněte `auto_confirm` při spuštění. Pokud již běží automatický pokus, vyčkejte na výzvu v kroku **Upload ZIP over FTPS**. Při ukončení prohlížeče nebo zastavení průběhu přibližně na 90 sekund workflow nabídne ruční potvrzení. Původní časový limit běží dál.
+
+Obnovte ve správci souborů výpis `/htdocs`. Zkopírujte název právě vytvořeného `unpack-<náhodný řetězec>.php` a připojte jej za `https://4ro.infinityfreeapp.com/`. Odkaz nesdílejte. Otevřete jej v běžném prohlížeči, porovnejte identifikátor vydání s výpisem běhu a klikněte na **Rozbalit a ověřit vydání 4RO**. Nechte kartu otevřenou až do dokončení kontroly aplikace a úklidu. Na potvrzení a celé rozbalení je dohromady 20 minut.
 
 ### Automatický úklid
 
