@@ -11,6 +11,7 @@
                     <a href="{{ route('adminDiaries') }}">{{ __('Zpět na seznam deníků') }}</a>
                 </p>
                 <form action="{{ route('adminDiaryUpdate', ['id' => $diary->id]) }}" method="post">
+                    <input type="hidden" name="_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">
                     <div class="form-group">
                         <label for="call_sign">{{ __('Call sign') }}</label>
@@ -64,6 +65,7 @@
                 </form>
 
                 <form class="mt-3" action="{{ route('adminDiaryDelete', ['id' => $diary->id]) }}" method="post" onsubmit="return confirm('{{ __('Opravdu chcete deník smazat?') }}')">
+                    <input type="hidden" name="_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">
                     <button class="btn btn-outline-danger" type="submit">{{ __('Smazat') }}</button>
                 </form>

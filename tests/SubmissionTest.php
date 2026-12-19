@@ -13,7 +13,7 @@ class SubmissionTest extends TestCase
     {
         parent::setUp();
 
-        $this->get('/lang/cs');
+        $response = $this->get('/lang/cs');
 
         $this->app->instance(\App\Services\DiaryDocumentLoader::class, new class extends \App\Services\DiaryDocumentLoader {
             public function load(string $url, string $encoding = 'UTF-8'): Document
@@ -36,13 +36,13 @@ class SubmissionTest extends TestCase
             }
         });
         $this->contest = Contest::factory()->create();
-        $this->seeInDatabase('contest', [ 'name' => $this->contest->name ]);
+        $this->assertDatabaseHas('contest', [ 'name' => $this->contest->name ]);
         $this->usersToDelete = array();
 
-        $this->get('/submission');
+        $response = $this->get('/submission');
 
         // CSRF
-        $doc = new Document($this->response->getContent(), false);
+        $doc = new Document($response->getContent(), false);
         $this->csrfToken = $doc->first('form#submission-form input[name=_csrf]')->value;
     }
 
@@ -59,13 +59,13 @@ class SubmissionTest extends TestCase
     {
         $category = Category::all()->where('name', 'Pěšák')->first();
 
-        $this->get('/contests');
-        $this->response->assertSeeText($this->contest->name);
+        $response = $this->get('/contests');
+        $response->assertSeeText($this->contest->name);
 
-        $this->get('/results');
-        $this->response->assertDontSeeText($this->contest->name);
+        $response = $this->get('/results');
+        $response->assertDontSeeText($this->contest->name);
 
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 2,
             'contest' => $this->contest->name,
@@ -77,7 +77,7 @@ class SubmissionTest extends TestCase
             'qsoCount' => '99',
             'email' => 'name@example.com'
         ]);
-        $this->seeInDatabase('diary', [
+        $this->assertDatabaseHas('diary', [
             'contest_id' => $this->contest->id,
             'category_id' => $category->id,
             'user_id' => NULL,
@@ -90,11 +90,11 @@ class SubmissionTest extends TestCase
             'qso_count' => '99',
             'email' => 'name@example.com'
         ]);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Hlášení do soutěže ' . $this->contest->name . ' bylo úspěšně zpracováno.');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Hlášení do soutěže ' . $this->contest->name . ' bylo úspěšně zpracováno.');
 
-        $this->get('/results');
-        $this->response->assertSeeTextInOrder([
+        $response = $this->get('/results');
+        $response->assertSeeTextInOrder([
             $this->contest->name,
             ' (průběžné pořadí)',
             '1.',
@@ -104,8 +104,8 @@ class SubmissionTest extends TestCase
             '99',
         ]);
 
-        $this->get('/contest/' . $this->contest->name);
-        $this->response->assertSeeText('Výsledková listina (průběžné pořadí)');
+        $response = $this->get('/contest/' . $this->contest->name);
+        $response->assertSeeText('Výsledková listina (průběžné pořadí)');
     }
 
     public function testSubmissionManualLoggedIn()
@@ -114,14 +114,14 @@ class SubmissionTest extends TestCase
         $user = User::factory()->create();
         array_push($this->usersToDelete, $user->id);
 
-        $this->get('/');
+        $response = $this->get('/');
         Auth::login($user);
 
-        $this->get('/submission');
-        $doc = new Document($this->response->getContent(), false);
+        $response = $this->get('/submission');
+        $doc = new Document($response->getContent(), false);
         $csrfToken = $doc->first('form#submission-form input[name=_csrf]')->value;
 
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $csrfToken,
             'step' => 2,
             'contest' => $this->contest->name,
@@ -133,7 +133,7 @@ class SubmissionTest extends TestCase
             'qsoCount' => '99',
             'email' => 'name@example.com'
         ]);
-        $this->seeInDatabase('diary', [
+        $this->assertDatabaseHas('diary', [
             'contest_id' => $this->contest->id,
             'category_id' => $category->id,
             'user_id' => $user->id,
@@ -146,8 +146,8 @@ class SubmissionTest extends TestCase
             'qso_count' => '99',
             'email' => 'name@example.com'
         ]);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Hlášení do soutěže ' . $this->contest->name . ' bylo úspěšně zpracováno.');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Hlášení do soutěže ' . $this->contest->name . ' bylo úspěšně zpracováno.');
     }
 
     public function testSubmissionManualDiaryUrlDuplicity()
@@ -155,11 +155,11 @@ class SubmissionTest extends TestCase
         $category = Category::all()->where('name', 'Pěšák')->first();
 
         for ($i = 0; $i <= 1; $i++) {
-            $this->get('/submission');
-            $doc = new Document($this->response->getContent(), false);
+            $response = $this->get('/submission');
+            $doc = new Document($response->getContent(), false);
             $csrfToken = $doc->first('form#submission-form input[name=_csrf]')->value;
 
-            $this->post('/submission', [
+            $response = $this->post('/submission', [
                 '_csrf' => $csrfToken,
                 'step' => 2,
                 'contest' => $this->contest->name,
@@ -172,8 +172,8 @@ class SubmissionTest extends TestCase
                 'email' => 'name@example.com'
             ]);
         }
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Pole diary url již obsahuje v databázi stejný záznam.');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Pole diary url již obsahuje v databázi stejný záznam.');
     }
 
     public function testSubmissionManualTwoSubmissionsWithoutDiaryUrl()
@@ -181,11 +181,11 @@ class SubmissionTest extends TestCase
         $category = Category::all()->where('name', 'Pěšák')->first();
 
         for ($i = 0; $i <= 1; $i++) {
-            $this->get('/submission');
-            $doc = new Document($this->response->getContent(), false);
+            $response = $this->get('/submission');
+            $doc = new Document($response->getContent(), false);
             $csrfToken = $doc->first('form#submission-form input[name=_csrf]')->value;
 
-            $this->post('/submission', [
+            $response = $this->post('/submission', [
                 '_csrf' => $csrfToken,
                 'step' => 2,
                 'contest' => $this->contest->name,
@@ -199,8 +199,8 @@ class SubmissionTest extends TestCase
             ]);
         }
 
-        $this->get('/results');
-        $this->response->assertSeeTextInOrder([
+        $response = $this->get('/results');
+        $response->assertSeeTextInOrder([
             $this->contest->name,
             ' (průběžné pořadí)',
             '1.',
@@ -220,18 +220,18 @@ class SubmissionTest extends TestCase
     {
         $category = Category::all()->where('name', 'Pěšák')->first();
 
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 2
         ]);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Pole contest je vyžadováno.');
-        $this->response->assertSeeText('Pole category je vyžadováno.');
-        $this->response->assertSeeText('Pole call sign je vyžadováno.');
-        $this->response->assertSeeText('Pole qth name je vyžadováno.');
-        $this->response->assertSeeText('Pole qth locator je vyžadováno.');
-        $this->response->assertSeeText('Pole qso count je vyžadováno.');
-        $this->response->assertSeeText('Pole email je vyžadováno.');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Pole contest je vyžadováno.');
+        $response->assertSeeText('Pole category je vyžadováno.');
+        $response->assertSeeText('Pole call sign je vyžadováno.');
+        $response->assertSeeText('Pole qth name je vyžadováno.');
+        $response->assertSeeText('Pole qth locator je vyžadováno.');
+        $response->assertSeeText('Pole qso count je vyžadováno.');
+        $response->assertSeeText('Pole email je vyžadováno.');
     }
 
     public function testDiarySourceError()
@@ -239,12 +239,12 @@ class SubmissionTest extends TestCase
         $fetcher = Mockery::mock(\App\Services\Cbpmr\CbpmrShareFetcher::class);
         $fetcher->shouldReceive('fetch')->once()->andThrow(new RuntimeException('Offline'));
         $this->app->instance(\App\Services\Cbpmr\CbpmrShareFetcher::class, $fetcher);
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'https://www.cbpmr.info/share/4902b6' ]);
-        $this->seeStatusCode(500);
-        $this->response->assertSeeText('Deník se nepodařilo načíst.');
+        $response->assertStatus(500);
+        $response->assertSeeText('Deník se nepodařilo načíst.');
 
     }
 
@@ -262,7 +262,7 @@ class SubmissionTest extends TestCase
 
     public function testDiarySourceCbdxCz()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'https://drive.cbdx.cz/xdenik1503.ht0m' ]);
@@ -272,13 +272,13 @@ class SubmissionTest extends TestCase
         $this->assertEquals($diaryInSession['qthName'], 'Bystré');
         $this->assertEquals($diaryInSession['qthLocator'], 'JN99FO');
         $this->assertEquals($diaryInSession['qsoCount'], 27);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
     }
 
     public function testDiarySourceCbdxCzPlainHttp()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'http://drive.cbdx.cz/xdenik1503.ht0m' ]);
@@ -288,13 +288,13 @@ class SubmissionTest extends TestCase
         $this->assertEquals($diaryInSession['qthName'], 'Bystré');
         $this->assertEquals($diaryInSession['qthLocator'], 'JN99FO');
         $this->assertEquals($diaryInSession['qsoCount'], 27);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
     }
 
     public function testDiarySourceCbpmrCz()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'https://www.cbpmr.cz/deniky/19124.htm' ]);
@@ -304,13 +304,13 @@ class SubmissionTest extends TestCase
         $this->assertEquals($diaryInSession['qthName'], 'Malá Fatra Minčol');
         $this->assertEquals($diaryInSession['qthLocator'], 'JN99JC');
         $this->assertEquals($diaryInSession['qsoCount'], 1);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
     }
 
     public function testDiarySourceCbpmrCzPlainHttp()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'http://www.cbpmr.cz/deniky/19124.htm' ]);
@@ -320,14 +320,14 @@ class SubmissionTest extends TestCase
         $this->assertEquals($diaryInSession['qthName'], 'Malá Fatra Minčol');
         $this->assertEquals($diaryInSession['qthLocator'], 'JN99JC');
         $this->assertEquals($diaryInSession['qsoCount'], 1);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
     }
 
     public function testDiarySourceCbpmrInfo()
     {
         $this->useSharePage();
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'https://www.cbpmr.info/share/4902b6' ]);
@@ -337,14 +337,14 @@ class SubmissionTest extends TestCase
         $this->assertEquals($diaryInSession['qthName'], 'Olomouc');
         $this->assertEquals($diaryInSession['qthLocator'], 'JN89PO');
         $this->assertTrue($diaryInSession['qsoCount'] > 0);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
     }
 
     public function testDiarySourceCbpmrInfoPlainHttp()
     {
         $this->useSharePage();
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'http://www.cbpmr.info/share/4902b6' ]);
@@ -354,52 +354,52 @@ class SubmissionTest extends TestCase
         $this->assertEquals($diaryInSession['qthName'], 'Olomouc');
         $this->assertEquals($diaryInSession['qthLocator'], 'JN89PO');
         $this->assertTrue($diaryInSession['qsoCount'] > 0);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Krok 2: Kontrola a doplnění hlášení');
     }
 
     public function testDiaryAlreadyInDb()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'http://www.cbpmr.cz/deniky/24597.htm' ]);
-        $this->get('/submission?step=2');
-        $this->response->assertSeeText('Pole diary url již obsahuje v databázi stejný záznam.');
+        $response = $this->get('/submission?step=2');
+        $response->assertSeeText('Pole diary url již obsahuje v databázi stejný záznam.');
     }
 
     public function testSubmissionFormMissingCsrf()
     {
-        $this->post('/submission', []);
-        $this->seeStatusCode(403);
+        $response = $this->post('/submission', []);
+        $response->assertStatus(403);
     }
 
     public function testSubmissionFormMissingAllData()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
         ]);
-        $this->seeStatusCode(400);
-        $this->response->assertSeeText('Neplatný formulářový krok nebo neúplný požadavek');
+        $response->assertStatus(400);
+        $response->assertSeeText('Neplatný formulářový krok nebo neúplný požadavek');
     }
 
     public function testSubmissionMissingDiaryUrl()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1
         ]);
-        $this->seeStatusCode(400);
-        $this->response->assertSeeText('Neúplný požadavek');
+        $response->assertStatus(400);
+        $response->assertSeeText('Neúplný požadavek');
     }
 
     public function testSubmissionUnknownDiarySource()
     {
-        $this->post('/submission', [
+        $response = $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
             'diaryUrl' => 'http://example.com/unknown/diary/url' ]);
-        $this->seeStatusCode(422);
-        $this->response->assertSeeText('Neznámý zdroj deníku');
+        $response->assertStatus(422);
+        $response->assertSeeText('Neznámý zdroj deníku');
     }
 }

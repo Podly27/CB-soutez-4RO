@@ -25,11 +25,11 @@ class AuthTest extends TestCase
         return [['google', 'accounts.google.com'], ['facebook', 'www.facebook.com'], ['twitter', 'api.twitter.com']];
     }
 
-    /** @dataProvider providers */
+    #[\PHPUnit\Framework\Attributes\DataProvider('providers')]
     public function testLogin($provider, $host)
     {
-        $this->get('/login/'.$provider);
-        $this->response->assertRedirect('/auth/'.$provider);
+        $response = $this->get('/login/'.$provider);
+        $response->assertRedirect('/auth/'.$provider);
         if ($provider === 'twitter') {
             // OAuth 1 normally requests a temporary token from Twitter.
             \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()->with('twitter')
@@ -37,23 +37,23 @@ class AuthTest extends TestCase
                     public function redirect() { return redirect('https://api.twitter.com/oauth/authenticate'); }
                 });
         }
-        $this->get('/auth/'.$provider);
-        $this->seeStatusCode(302);
-        $location = $this->response->headers->get('Location');
+        $response = $this->get('/auth/'.$provider);
+        $response->assertStatus(302);
+        $location = $response->headers->get('Location');
         $this->assertSame('https', parse_url($location, PHP_URL_SCHEME));
         $this->assertSame($host, parse_url($location, PHP_URL_HOST));
         $this->assertStringContainsString('oauth', $location);
     }
 
-    /** @dataProvider providers */
+    #[\PHPUnit\Framework\Attributes\DataProvider('providers')]
     public function testLoginCallbackError($provider, $host)
     {
-        $this->get('/login/'.$provider.'/callback');
-        $this->response->assertRedirect('/auth/'.$provider.'/callback');
+        $response = $this->get('/login/'.$provider.'/callback');
+        $response->assertRedirect('/auth/'.$provider.'/callback');
         \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()->with($provider)
             ->andThrow(new RuntimeException('Provider unavailable'));
-        $this->get('/auth/'.$provider.'/callback');
-        $this->response->assertRedirect('/login');
+        $response = $this->get('/auth/'.$provider.'/callback');
+        $response->assertRedirect('/login');
         $this->assertStringContainsString($provider === 'facebook' ? 'Facebook login error' : $provider,
             $this->app['session.store']->get('errors')[0]);
     }
@@ -74,10 +74,10 @@ class AuthTest extends TestCase
             ->with('google')->andReturn($driver);
 
         try {
-            $this->get('/auth/google/callback');
-            $this->seeStatusCode(302);
+            $response = $this->get('/auth/google/callback');
+            $response->assertStatus(302);
             $this->assertSame($user->id, Auth::id());
-            $this->seeInDatabase('user_provider', [
+            $this->assertDatabaseHas('user_provider', [
                 'user_id' => $user->id,
                 'provider' => 'google',
                 'provider_uid' => $profile->getId(),
@@ -89,9 +89,9 @@ class AuthTest extends TestCase
 
     public function testUnsupportedAuthProvider()
     {
-        $this->get('/login/unsupported/callback');
-        $this->seeStatusCode(422);
-        $this->response->assertSeeText('Neznámý nebo nepodporovaný poskytovatel autentizace: unsupported');
+        $response = $this->get('/login/unsupported/callback');
+        $response->assertStatus(422);
+        $response->assertSeeText('Neznámý nebo nepodporovaný poskytovatel autentizace: unsupported');
     }
 
     public function testAlreadyLoggedIn()
@@ -99,12 +99,12 @@ class AuthTest extends TestCase
         $user = User::factory()->create();
         array_push($this->usersToDelete, $user->id);
 
-        $this->get('/');
+        $response = $this->get('/');
         Auth::login($user);
-        $this->get('/auth/google');
-        $this->seeStatusCode(302);
-        $this->get('/');
-        $this->response->assertSeeText('Uživatelský účet je již přihlášen.');
+        $response = $this->get('/auth/google');
+        $response->assertStatus(302);
+        $response = $this->get('/');
+        $response->assertSeeText('Uživatelský účet je již přihlášen.');
     }
 
     public function testAlreadyLoggedInOnCallback()
@@ -112,12 +112,12 @@ class AuthTest extends TestCase
         $user = User::factory()->create();
         array_push($this->usersToDelete, $user->id);
 
-        $this->get('/');
+        $response = $this->get('/');
         Auth::login($user);
-        $this->get('/auth/google/callback');
-        $this->seeStatusCode(302);
-        $this->get('/');
-        $this->response->assertSeeText('Uživatelský účet je již přihlášen.');
+        $response = $this->get('/auth/google/callback');
+        $response->assertStatus(302);
+        $response = $this->get('/');
+        $response->assertSeeText('Uživatelský účet je již přihlášen.');
     }
 
     public function testLogout()
@@ -125,19 +125,19 @@ class AuthTest extends TestCase
         $user = User::factory()->create();
         array_push($this->usersToDelete, $user->id);
 
-        $this->get('/');
+        $response = $this->get('/');
         Auth::login($user);
-        $this->get('/logout');
-        $this->seeStatusCode(302);
-        $this->get('/');
-        $this->response->assertSeeText('Odhlášení proběhlo úspěšně.');
+        $response = $this->get('/logout');
+        $response->assertStatus(302);
+        $response = $this->get('/');
+        $response->assertSeeText('Odhlášení proběhlo úspěšně.');
     }
 
     public function testLogoutWithoutLogin()
     {
-        $this->get('/logout');
-        $this->seeStatusCode(302);
-        $this->get('/');
-        $this->response->assertSeeText('Uživatelský účet nebyl přihlášen.');
+        $response = $this->get('/logout');
+        $response->assertStatus(302);
+        $response = $this->get('/');
+        $response->assertSeeText('Uživatelský účet nebyl přihlášen.');
     }
 }

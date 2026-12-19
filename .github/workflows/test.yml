@@ -18,11 +18,12 @@ jobs:
           php-version: '8.3'
       - run: php docker/init-local.php
       - run: composer validate --no-check-publish
+      - run: composer audit --locked
       - run: php tests/recaptcha-config.php
       - run: node --test tests/recaptcha.cjs
       - name: Install dependencies (no-dev)
         run: composer install --no-dev --prefer-dist --optimize-autoloader
-      - name: Smoke test Lumen bootstrap
+      - name: Smoke test Laravel bootstrap
         run: |
           php artisan --version
           php -r "require 'vendor/autoload.php'; echo \"autoload ok\n\";"
@@ -31,7 +32,7 @@ jobs:
   test:
     strategy:
       matrix:
-        php: ['8.2', '8.3']
+        php: ['8.3', '8.4']
     runs-on: ubuntu-latest
     services:
       db:

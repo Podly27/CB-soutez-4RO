@@ -106,6 +106,7 @@
                         <script>location.hash = '#contact-message'</script>
                     @endif
                     <form action="message" method="post" class="contact-form col-12" id='contact-form'>
+                        <input type="hidden" name="_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">
                         <div class="form-group align-items-center row">
                             <label for="name" class="col-12 col-md-3">{{ __('Jméno') }}</label>

@@ -257,7 +257,6 @@ class LoginController extends Controller
 
         try {
             $oauthUser = $this->socialiteDriver($provider)->user();
-            Log::debug('Received OAuth user:', [ var_export($oauthUser, true) ]);
         } catch (\Throwable $e) {
             return $this->handleOauthFailure($provider, $e);
         }

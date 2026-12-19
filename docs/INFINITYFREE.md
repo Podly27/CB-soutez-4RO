@@ -3,7 +3,7 @@
 Tento dokument shrnuje minimální kroky pro nasazení na InfinityFree tak, aby byl web znovu nasaditelný bez dohledávání detailů a aby v produkci nezůstaly debug díry.
 
 ## A) Požadavky hostingu
-- **PHP 8.3**.
+- **PHP 8.3 nebo 8.4**.
 - Writable adresáře:
   - `storage/`
   - `storage/logs/`
@@ -74,7 +74,7 @@ DB_PASSWORD=YOUR_PASSWORD
 - **500 kvůli chybějícímu `vendor/`**
   - InfinityFree nemá Composer, nahraj `vendor/` z lokálního buildu.
 - **500 kvůli špatné PHP verzi / composer.lock mismatch**
-  - Nastav PHP 8.3 a přegeneruj `vendor/` pro odpovídající verzi.
+  - Nastav PHP 8.3 nebo 8.4 a přegeneruj `vendor/` pro odpovídající verzi.
 
 ## Co je potřeba po deployi nastavit v `.env`
 - `APP_URL` na HTTPS doménu.
@@ -88,8 +88,8 @@ DB_PASSWORD=YOUR_PASSWORD
 - `ADMIN_EMAILS` / `ADMIN_EMAIL` pro admin rozhraní (viz sekce E).
 
 ## CI / Workflows (co se ověřuje)
-- CI běží na **PHP 8.3**.
-- Smoke test pro Lumen:
+- CI běží na **PHP 8.3 nebo 8.4**.
+- Smoke test pro Laravel:
   - `php artisan --version`
   - bootstrap + autoload kontrola (bez `route:list`).
 

@@ -11,46 +11,46 @@ class MessageTest extends TestCase
         $this->app['config']->set('mail.default', 'array');
         $this->app['config']->set('ctvero.ownerMail', 'owner@example.com');
 
-        $this->get('/lang/cs');
-        $this->get('/');
+        $response = $this->get('/lang/cs');
+        $response = $this->get('/');
 
         // CSRF
-        $doc = new Document($this->response->getContent(), false);
+        $doc = new Document($response->getContent(), false);
         $this->csrfToken = $doc->first('form#contact-form input[name=_csrf]')->value;
     }
 
     public function testMessageFormMissingCsrf()
     {
-        $this->post('/message', []);
-        $this->seeStatusCode(302);
-        $this->get('/');
-        $this->response->assertSeeText('Zprávu se nepodařilo odeslat, zkuste to prosím později.');
+        $response = $this->post('/message', []);
+        $response->assertStatus(302);
+        $response = $this->get('/');
+        $response->assertSeeText('Zprávu se nepodařilo odeslat, zkuste to prosím později.');
     }
 
     public function testMessageFormMissingData()
     {
-        $this->post('/message', [ '_csrf' => $this->csrfToken ]);
-        $this->get('/');
-        $this->response->assertSeeText('Pole name je vyžadováno.');
-        $this->response->assertSeeText('Pole email je vyžadováno.');
-        $this->response->assertSeeText('Pole subject je vyžadováno.');
-        $this->response->assertSeeText('Pole message je vyžadováno.');
+        $response = $this->post('/message', [ '_csrf' => $this->csrfToken ]);
+        $response = $this->get('/');
+        $response->assertSeeText('Pole name je vyžadováno.');
+        $response->assertSeeText('Pole email je vyžadováno.');
+        $response->assertSeeText('Pole subject je vyžadováno.');
+        $response->assertSeeText('Pole message je vyžadováno.');
     }
 
     public function testMessageFormWrongMail()
     {
-        $this->post('/message', [
+        $response = $this->post('/message', [
             '_csrf' => $this->csrfToken,
             'name' => 'Tester',
             'email' => 'Wrong mail address',
         ]);
-        $this->get('/');
-        $this->response->assertSeeText('Pole email obsahuje neplatnou e-mailovou adresu.');
+        $response = $this->get('/');
+        $response->assertSeeText('Pole email obsahuje neplatnou e-mailovou adresu.');
     }
 
     public function testMessageFormValidDataDoesNot500()
     {
-        $this->post('/message', [
+        $response = $this->post('/message', [
             '_csrf' => $this->csrfToken,
             'name' => 'Tester',
             'email' => 'tester@example.com',
@@ -58,8 +58,8 @@ class MessageTest extends TestCase
             'message' => 'Test message',
         ]);
 
-        $this->assertTrue(in_array($this->response->getStatusCode(), [200, 302], true));
-        $this->get('/');
-        $this->response->assertSeeText('Zpráva byla');
+        $this->assertTrue(in_array($response->getStatusCode(), [200, 302], true));
+        $response = $this->get('/');
+        $response->assertSeeText('Zpráva byla');
     }
 }

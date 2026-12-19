@@ -42,7 +42,7 @@ node --test tests/recaptcha.cjs
 ## Architektura aplikace (stručně)
 
 - **Frontend:** formuláře, login a validační UI v browseru.  
-- **Backend:** Lumen aplikace (routing + controllers + služby).  
+- **Backend:** Laravel aplikace (routing + controllers + služby).
 - **Integrace:**  
   - OAuth (Facebook, Google, X).  
   - CBPMR import (sdílené deníky přes veřejné share linky).  
@@ -165,7 +165,7 @@ Podrobný seznam proměnných najdeš v [docs/env.md](docs/env.md).
 
 - změna HTML struktury CBPMR  
 - změny OAuth API (Facebook/X/Google)  
-- PHP/Lumen upgrade  
+- PHP/Laravel upgrade
 
 Doporučení:  
 - používat debug endpointy  
@@ -173,11 +173,11 @@ Doporučení:
 
 ## Analýza projektu (aktuální stav)
 
-- **Technologie a běh aplikace:** Lumen aplikace s definovanými routami v `routes/web.php`, včetně `/health` endpointu s kontrolou DB a vracením `APP_URL`.  
+- **Technologie a běh aplikace:** Laravel aplikace s definovanými routami v `routes/web.php`, včetně `/health` endpointu s kontrolou DB a vracením `APP_URL`.
 - **Konfigurace:** `APP_URL` se čte z prostředí a používá se v konfiguraci aplikace. Další provozní odkazy (repo, issues, Mapbox, reCAPTCHA) jsou řízeny přes `.env` klíče v `config/ctvero.php`.  
 - **Autentizace:** OAuth callbacky pro Facebook/Google/Twitter jsou definovány v `config/services.php` a jejich hodnoty se čtou z `.env`.  
 - **CI/CD:**  
-  - `test.yml` spouští PHPUnit na PHP 8.2 a 8.3 s dočasnou MariaDB a lokálním validátorem HTML.
+  - `test.yml` spouští PHPUnit na PHP 8.3 a 8.4 s dočasnou MariaDB a lokálním validátorem HTML.
   - `security-audit.yml` spouští `composer audit` (včetně pravidelného plánování).  
   - `prod.yml` nasazuje po úspěšných testech na `main`.  
 - **Deploy a tajemství:** Produkční deploy dešifruje `deploy-prod-files/.env.gpg` pomocí `CTVERO_DEPLOY_PROD_SECRET`, instaluje závislosti, publikuje artefakty přes FTP a volá API endpoint pro migrace.  
@@ -185,7 +185,7 @@ Doporučení:
 ## Návrhy úprav / zlepšení
 
 1. **Udržet konzistentní verze závislostí**  
-   - Používejte `composer install` s verzemi z `composer.lock`. Lumen 12 je vývojová větev bez aktivní údržby. Před nasazením ověřte PHP a migrace na kopii databáze a naplánujte přechod na podporovaný framework.
+   - Používejte `composer install` s verzemi z `composer.lock`. Před nasazením ověřte PHP a migrace na kopii databáze.
 2. **Standardizovat konfiguraci domén a služeb**  
    - Doplnit do dokumentace seznam `.env` klíčů, které jsou vázané na doménu: `APP_URL`, OAuth callbacky (Facebook/Google/Twitter), reCAPTCHA site key a případně `CTVERO_REPOSITORY_URL` / `CTVERO_ISSUES_REPORT_URL`.  
 3. **Přidat kontrolní checklist pro provoz**  
@@ -193,7 +193,7 @@ Doporučení:
 4. **Průběžná bezpečnostní hygiena**  
    - Už existuje `security-audit.yml`, ale doporučuji navázat proces: řešit výstupy pravidelně a plánovat aktualizace závislostí (např. 1× měsíčně).  
 5. **Upgrade frameworku v menších krocích**  
-   - Pokud je Lumen starší, plánovat upgrade postupně (composer update → testy → staging → prod).  
+   - Pokud je Laravel starší, plánovat upgrade postupně (composer update → testy → staging → prod).
 
 ## Postup / návod pro migraci na novou doménu
 
@@ -236,7 +236,7 @@ Prerequisites:
 Deployment Steps:
 
 ```
-docker-compose build --build-arg PHP_IMAGE_TAG=8.2-fpm-alpine3.19 deploy-prod  # for PHP 8.2 LTS webhosting
+docker-compose build --build-arg PHP_IMAGE_TAG=8.3-fpm-alpine3.19 deploy-prod  # for PHP 8.3 webhosting
 UID_GID="$(id -u):$(id -g)" CTVERO_DEPLOY_PROD_SECRET="some-very-long-secret" docker-compose up deploy-prod  # deploys the app
 ```
 
@@ -251,30 +251,16 @@ Pro jednoduchý hosting InfinityFree je připraven checklist a ukázkový `.env`
 
 This app is open-sourced software under the *Ham Spirit Transferred into IT* license :-).
 
-## Lumen Framework
+## Laravel 13
 
-[![Build Status](https://travis-ci.org/laravel/lumen-framework.svg)](https://travis-ci.org/laravel/lumen-framework)
-[![Total Downloads](https://img.shields.io/packagist/dt/laravel/framework)](https://packagist.org/packages/laravel/lumen-framework)
-[![Latest Stable Version](https://img.shields.io/packagist/v/laravel/framework)](https://packagist.org/packages/laravel/lumen-framework)
-[![License](https://img.shields.io/packagist/l/laravel/framework)](https://packagist.org/packages/laravel/lumen-framework)
+Aplikace vyžaduje PHP 8.3 nebo novější kompatibilní verzi podle `composer.lock`.
+Testy běží s PHP 8.3 a 8.4. Při přechodu zachovejte stávající `APP_KEY`, nastavení
+relací, prefix tabulek a adresy pro návrat z OAuth. Neměňte produkční `.env`.
+Adresář `bootstrap/cache` a podadresáře `storage/framework` musí být zapisovatelné.
+Před nasazením ověřte `php artisan migrate:status` na kopii stávající databáze.
+Samotný přechod na Laravel nepřidává databázovou migraci.
 
-Laravel Lumen is a stunningly fast PHP micro-framework for building web applications with expressive, elegant syntax. We believe development must be an enjoyable, creative experience to be truly fulfilling. Lumen attempts to take the pain out of development by easing common tasks used in the majority of web projects, such as routing, database abstraction, queueing, and caching.
-
-### Official Documentation for Lumen
-
-Documentation for the framework can be found on the [Lumen website](https://lumen.laravel.com/docs).
-
-### Contributing
-
-Thank you for considering contributing to Lumen! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-### Security Vulnerabilities
-
-If you discover a security vulnerability within Lumen, please send an e-mail to Taylor Otwell at taylor@laravel.com. All security vulnerabilities will be promptly addressed.
-
-### License
-
-The Lumen framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+[Dokumentace Laravelu 13](https://laravel.com/docs/13.x) · [Licence MIT](https://opensource.org/licenses/MIT)
 
 ## Provozní poznámky
 

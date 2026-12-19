@@ -5,7 +5,7 @@ Tento dokument shrnuje důležité proměnné prostředí. U každé položky je
 ## Povinné proměnné
 
 - `APP_ENV` – určuje prostředí (`local`, `production`, `testing`).
-  - Pokud chybí, Lumen použije výchozí hodnotu `production`, což může ovlivnit logování a debug.
+  - Pokud chybí, Laravel použije výchozí hodnotu `production`, což může ovlivnit logování a debug.
 - `APP_URL` – veřejná URL aplikace.
   - Pokud chybí, aplikace používá `http://localhost`, což rozbije odkazy v e-mailech a callbacky.
 - `APP_KEY` – klíč pro šifrování a session.

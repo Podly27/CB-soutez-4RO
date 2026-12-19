@@ -55,7 +55,7 @@
             }
             $('i#saveNicknameStatus').removeClass();
             $('input#nickname').tooltip('dispose');
-            $.post('/api/v0/user/nickname', {nickname: $('input#nickname').val()}, function(data) {
+            $.post('/api/v0/user/nickname', {nickname: $('input#nickname').val(), _token: '{{ csrf_token() }}'}, function(data) {
                 if (data == 'success') {
                     $('button#saveNickname').data('nickname', $('input#nickname').val());
                     $('i#saveNicknameStatus').addClass('fa fa-check text-success');

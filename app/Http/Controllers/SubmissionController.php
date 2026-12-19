@@ -400,7 +400,7 @@ class SubmissionController extends Controller
             $validator = Validator::make($request->all(), [
                 'contest' => 'required|max:255',
                 'category' => 'required|max:255',
-                'diaryUrl' => 'max:255|unique:\App\Models\Diary,diary_url',
+                'diaryUrl' => 'nullable|max:255|unique:\App\Models\Diary,diary_url',
                 'callSign' => 'required|max:255',
                 'qthName' => 'required|max:255',
                 'qthLocator' => [ 'required', 'size:6', new Locator ],
