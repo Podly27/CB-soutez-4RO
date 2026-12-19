@@ -15,12 +15,20 @@ Zápis do `main` sám nic nenasazuje. Spusťte **Actions → InfinityFree → Ru
 
 ### Automatický úklid
 
-Při `publish=false` se úklid zkouší pouze v dočasných místních adresářích. Při ostrém vydání se spouští bez dalšího kliknutí až po potvrzení přepnutí přes FTPS. Dočasná stránka ověří obsah živého `public/index.php` a zavolá v novém Laravelu interně `GET /health` s relací v paměti. Vyžaduje úspěšnou odpověď, připojení k databázi, přítomnost závislostí a zapisovatelná úložiště, protokoly i cache. Na dokončení po přepnutí čeká workflow přibližně čtyři minuty.
+Při `publish=false` se návrat i úklid zkouší pouze v dočasných místních adresářích. Při ostrém vydání se spouští bez dalšího kliknutí až po potvrzení přepnutí přes FTPS. Dočasná stránka ověří obsah živého `public/index.php` a zavolá v novém Laravelu interně `GET /health` s relací v paměti. Vyžaduje úspěšnou odpověď, připojení k databázi, přítomnost závislostí a zapisovatelná úložiště, protokoly i cache. Na dokončení po přepnutí čeká workflow přibližně čtyři minuty.
 
 - Vždy se ponechá nové vydání a přesná verze načtená z `public/index.php` před přepnutím. Pokud u záložní verze chybí základní soubory, ochrana adresáře nebo potvrzení předchozí úspěšné kontroly, úklid se přeskočí. V logu je její název u `Keeping rollback`.
 - K odstranění jsou způsobilá jen starší vydání a starší nedokončené pokusy s odpovídajícím názvem, ochranou a inventářem `.4ro-release.json`. Úspěšnou kontrolu označuje `.4ro-healthy`. Pro dvě původní ověřená vydání `59edf1a` a `f37334d` se místo inventáře při mazání kontroluje otisk seznamu cest z archivů.
 - Neznámé složky, symbolické odkazy, neočekávané soubory a sdílená data se nemažou. Počet odstraněných a přeskočených vydání je v logu. Při potížích s úklidem zkontrolujte varování a místo na hostingu.
-- Pokud kontrola po přepnutí selže nebo zavřete kartu příliš brzy, ověřte stav webu a aktivní vstupní soubor. Workflow samo nevrací starou verzi. Při chybě před dokončením kontroly se stará vydání neodstraňují.
+
+### Automatický návrat
+
+Před přepnutím musí původní vydání projít kontrolou souborů a interním požadavkem na `/health`. GitHub uloží a ověří kopii původního vstupního souboru v chráněné složce nového vydání. Pokud některá kontrola selže, původní web zůstane aktivní.
+
+- Když nová aplikace neprojde kontrolou nebo se výsledek nepodaří potvrdit (například po zavření karty a přibližně čtyřech minutách čekání), GitHub se přes FTPS pokusí obnovit původní `public/index.php`. Znovu ověří záložní soubor, ochranu a základní soubory předchozího vydání. Pokud už je aktivní jiné vydání, nepřepíše ho.
+- Po návratu GitHub znovu přečte a porovná obsah `public/index.php`. Zpráva `Restored` uvádí obnovené vydání. Běh zůstane červený, protože nasazení selhalo. Ověřte dostupnost webu. Návrat nemění databázi, konfiguraci ani sdílená data.
+- Při hlášení `unconfirmed`, nedostupnosti FTPS nebo přerušení běhu ověřte aktivní vydání ručně podle oddílu **Rozložení a návrat**. Neodstraňujte záložní složku.
+- Po potvrzení funkčnosti nové aplikace už chyba ani časový limit úklidu návrat nespustí.
 
 ### Omezení a přerušení
 
@@ -34,7 +42,7 @@ Dočasné chyby FTPS se opakují nejvýše pětkrát s prodlevami 2, 4, 8, 16 a 
 - Sdílené `htdocs/.env`, `htdocs/storage` včetně obsahu webu, původní kořenový směrovač a veřejné soubory mimo `public/index.php` zůstávají na místě. Případné změny statických souborů nebo obsahu vyžadují samostatnou kontrolu a přenos. Artefakt není úplnou zálohou webu.
 - Šablona `deploy/infinityfree/index.php.in` nastavuje pro tento hosting `https://4ro.infinityfreeapp.com/auth/google/callback` před načtením prostředí. Při změně domény upravte i šablonu a registraci u Googlu. Lokální vývoj používá běžný `public/index.php`.
 - Automatické migrace běží pouze v dočasné testovací databázi. Změny schématu předem ověřte na kopii. Nasazení nepřenáší `.env` ani nespouští migrace na hostingu.
-- Pro návrat obnovte uložený `htdocs/public/index.php` předchozího vydání, jehož složka je stále přítomná. Ověřte web a přihlášení. Databázi ani sdílená data neobnovujte kvůli výměně kódu.
+- Pro ruční návrat obnovte uložený `htdocs/public/index.php` předchozího vydání, jehož složka je stále přítomná. Ověřte web a přihlášení. Databázi ani sdílená data neobnovujte kvůli výměně kódu.
 
 ## První konfigurace databáze na novém účtu
 ### 1) Vytvoření DB v InfinityFree

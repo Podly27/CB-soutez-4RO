@@ -181,7 +181,7 @@ def unpack(transfer, name, data, manifest, previous):
             status = transfer.run(lambda ftp: read_remote(ftp, prefix + 'progress.txt'))
             if status == ('ready-' + digest).encode():
                 break
-            require(status.isdigit(), 'Server failed to verify ZIP contents')
+            require(status.isdigit(), 'Server failed to verify ZIP contents or previous release')
             if status != b'0':
                 print('Extraction and verification steps:', int(status), flush=True)
         else:
@@ -189,33 +189,73 @@ def unpack(transfer, name, data, manifest, previous):
         for temp in ('application.zip', 'manifest.json'):
             transfer.run(lambda ftp: ftp.delete(prefix + temp))
         require(transfer.run(lambda ftp: read_remote(ftp, guard)) == DENY, 'Protection changed')
-        # Resume only after switch() has verified the live controller over FTPS.
-        yield
-        transfer.upload(prefix + 'switched.txt', nonce.encode())
+        backup = prefix + 'rollback.php'
+        transfer.upload(backup, controller(previous))
+        require(transfer.run(lambda ftp: read_remote(ftp, backup)) == controller(previous),
+                'Invalid rollback controller')
+        yield  # The runner has verified the switch when execution resumes here.
         print('Checking live release before cleanup. Keeping rollback:', previous, flush=True)
-        for _ in range(24):
-            transfer.sleep(10)
-            status = transfer.run(lambda ftp: read_remote(ftp, prefix + 'progress.txt'))
-            if status in (('ready-' + digest).encode(), b'healthy'):
-                continue
-            if status == b'failed':
-                raise RuntimeError('Health check failed after switch. Check live site and rollback.')
-            result = re.fullmatch(rb'done-([0-9]+)-([0-9]+)', status)
-            if result:
-                print('Removed releases:', int(result[1]), 'Unrecognized or protected:', int(result[2]))
-            elif status in (b'skipped', b'cleanup-error'):
-                print('::warning::Live check passed but cleanup was skipped or incomplete.')
-            else:
-                raise RuntimeError('Unexpected post-switch status. Check live site.')
-            break
-        else:
-            raise RuntimeError('No final confirmation after switch. Check live site and cleanup.')
+        try:
+            transfer.upload(prefix + 'switched.txt', nonce.encode())
+            finished = wait_for_health(transfer, prefix, digest)
+        except Exception as failure:
+            # Never repeat the entire deployment or overwrite an unrelated release.
+            try:
+                replace_entry(transfer, backup, controller(name), controller(previous),
+                              lambda ftp: verify_backup(ftp, previous))
+            except Exception as error:
+                raise RuntimeError(f'Rollback to {previous} unconfirmed. Check {ENTRY} manually.') from error
+            raise RuntimeError(f'{failure}. Restored {previous} and verified {ENTRY}') from failure
         require(transfer.run(lambda ftp: read_remote(ftp, ENTRY)) == controller(name),
                 'Live version changed after switch')
-        for temp in ('switched.txt', 'progress.txt', 'unpack.lock'):
+        if not finished:
+            print('::warning::Health passed. Cleanup completion unknown. Check hosting.')
+            return
+        for temp in ('switched.txt', 'progress.txt', 'unpack.lock', 'rollback.php'):
             transfer.run(lambda ftp: ftp.delete(prefix + temp))
     finally:
-        transfer.run(lambda ftp: ftp.delete(page))
+        try:
+            transfer.run(lambda ftp: ftp.delete(page))
+        except ftplib.all_errors:
+            print('::warning::Could not remove temporary unpack page. Check hosting.')
+
+
+def verify_backup(ftp, previous):
+    require(read_remote(ftp, previous + '/.htaccess') == DENY, 'Backup protection changed')
+    for path in ('bootstrap/app.php', 'vendor/autoload.php', 'routes/web.php',
+                 'vendor/laravel/framework/src/Illuminate/Foundation/Application.php'):
+        require(ftp.size(previous + '/' + path), 'Incomplete backup: ' + path)
+
+
+def wait_for_health(transfer, prefix, digest):
+    healthy = False
+    for _ in range(24):
+        transfer.sleep(10)
+        try:
+            status = transfer.run(lambda ftp: read_remote(ftp, prefix + 'progress.txt'))
+        except ftplib.all_errors:
+            if not healthy:
+                raise
+            break
+        if status == b'healthy':
+            healthy = True
+        elif status == ('ready-' + digest).encode() and not healthy:
+            continue
+        elif result := re.fullmatch(rb'done-([0-9]+)-([0-9]+)', status):
+            print('Removed releases:', int(result[1]), 'Unrecognized or protected:', int(result[2]))
+            return True
+        elif status in (b'skipped', b'cleanup-error'):
+            print('::warning::Live check passed but cleanup was skipped or incomplete.')
+            return True
+        elif healthy:
+            break
+        elif status == b'failed':
+            raise RuntimeError('Health check failed after switch')
+        else:
+            raise RuntimeError('Unexpected health status after switch')
+    if not healthy:
+        raise RuntimeError('Health check timed out after switch')
+    return False
 
 
 def stage(connect, out, name, before_switch=lambda: None, sleep=time.sleep):
@@ -236,12 +276,13 @@ def _stage(transfer, out, name, before_switch):
     require(previous != entry, 'Already active')
     data, manifest = package(out / 'application.zip', name)
     with unpack(transfer, name, data, manifest, active[1].decode()):
-        switch_release(transfer, name, before_switch, previous, entry)
+        candidate = name + '/next.php'
+        transfer.upload(candidate, entry)
+        print('Switching to:', name, flush=True)
+        replace_entry(transfer, candidate, previous, entry, lambda ftp: before_switch())
 
 
-def switch_release(transfer, name, before_switch, previous, entry):
-    candidate = name + '/next.php'
-    transfer.upload(candidate, entry)
+def replace_entry(transfer, candidate, previous, entry, check):
     attempted = False
 
     def switch(ftp):
@@ -250,9 +291,8 @@ def switch_release(transfer, name, before_switch, previous, entry):
         if attempted and read_remote(ftp, ENTRY) == entry:
             return
         require(read_remote(ftp, candidate) == entry, 'Controller upload failed')
-        before_switch()
+        check(ftp)
         require(read_remote(ftp, ENTRY) == previous, 'Live version changed during upload')
-        print('Switching to:', name, flush=True)
         attempted = True
         ftp.rename(candidate, ENTRY)
         require(read_remote(ftp, ENTRY) == entry, 'Verify live controller manually')

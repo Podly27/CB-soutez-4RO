@@ -18,9 +18,30 @@ NEW = 'releaseabcdef0-123-1'
 OLD = 'release4c8a0121'
 
 
+def fixture_release(root, name):
+    folder = root / name
+    folder.mkdir()
+    (folder / '.htaccess').write_bytes(DENY)
+    paths = ['bootstrap/app.php', 'vendor/autoload.php', 'routes/web.php',
+             'vendor/laravel/framework/src/Illuminate/Foundation/Application.php',
+             'vendor/symfony/Session/Storage/Handler.php']
+    for path in paths:
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).write_text('fixture')
+    (folder / '.4ro-release.json').write_text(json.dumps({'release': name, 'files': paths}))
+    (folder / '.4ro-healthy').write_text(name)
+    return folder
+
+HEALTH = b'function healthyRelease(string $release = LIVE): bool {'
+
+
 class Server:
     def __init__(self):
         self.files = {ENTRY: controller(OLD), '.env': b'keep', 'storage/app/file': b'keep'}
+        self.files[OLD + '/.htaccess'] = DENY
+        for path in ('bootstrap/app.php', 'vendor/autoload.php', 'routes/web.php',
+                     'vendor/laravel/framework/src/Illuminate/Foundation/Application.php'):
+            self.files[OLD + '/' + path] = b'fixture'
         self.dirs = set()
         self.close = Mock()
         self.connect = Mock(return_value=self)
@@ -42,7 +63,8 @@ class Server:
         self.files[path] = stream.read()
         if path == NEW + '/switched.txt':
             assert self.files[ENTRY] == controller(NEW)
-            self.files[NEW + '/progress.txt'] = self.final_status
+            if self.final_status is not None:
+                self.files[NEW + '/progress.txt'] = self.final_status
 
     def retrbinary(self, command, write):
         write(self.files[command.split(' ', 1)[1]])
@@ -64,7 +86,8 @@ class Server:
         self.files[NEW + '/unpack.lock'] = b''
 
     def activate(self, source, target):
-        assert target == ENTRY and self.files[target] == controller(OLD)
+        expected = NEW if source == NEW + '/rollback.php' else OLD
+        assert target == ENTRY and self.files[target] == controller(expected)
         self.files[target] = self.files.pop(source)
 
 
@@ -105,6 +128,7 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         server = Server()
         server.deploy(self.out)
         self.assertEqual(server.files[ENTRY], controller(NEW))
+        self.assertNotIn(NEW + '/rollback.php', server.files)
         self.assertEqual(server.files['.env'], b'keep')
         self.assertEqual(server.files['storage/app/file'], b'keep')
         with self.assertRaises(RuntimeError):
@@ -138,7 +162,7 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         self.assertEqual(server.close.call_count, 2)
         self.assertEqual(commands[:4], ['STOR ' + NEW + '/' + p for p in
                                        ('.htaccess', '.4ro-release.json', 'application.zip', 'application.zip')])
-        self.assertEqual(len(commands), 9)
+        self.assertEqual(len(commands), 10)
         self.assertFalse(any(n.endswith('.zip') for n in server.files))
 
     def test_browser_unpack(self):
@@ -173,6 +197,12 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
                 request('POST', nonce)
                 if not state.read_text().isdigit():
                     break
+            # A missing previous release must block the switch.
+            self.assertEqual(state.read_text(), 'failed')
+            fixture_release(Path(tmp), OLD)
+            page.write_bytes(page.read_bytes().replace(HEALTH, HEALTH + b' return $release === PREVIOUS;'))
+            state.write_text(str(2 * len(json.loads(manifest))))
+            request('POST', nonce)
             self.assertEqual(state.read_text(), 'ready-' + digest)
             with ZipFile(self.out / 'application.zip') as archive:
                 for path in archive.namelist():
@@ -247,12 +277,58 @@ if (storage_path() !== $root.'/storage' || public_path() !== $root.'/public'
         self.assertEqual(server.files[ENTRY], controller(OLD))
 
     def test_post_switch_health_failure(self):
+        for status in (b'failed', None, b'unexpected'):
+            with self.subTest(status=status):
+                server = Server()
+                server.final_status = status
+                with self.assertRaisesRegex(RuntimeError, 'Restored ' + OLD):
+                    server.deploy(self.out)
+                self.assertEqual(server.files[ENTRY], controller(OLD))
+                self.assertEqual(server.files['.env'], b'keep')
+                self.assertEqual(server.files['storage/app/file'], b'keep')
+                self.assertFalse(any(n.startswith('unpack-') for n in server.files))
+
+    def test_lost_rollback_reply(self):
         server = Server()
         server.final_status = b'failed'
-        with self.assertRaisesRegex(RuntimeError, 'Health check failed after switch'):
+
+        def lost_reply(source, target):
+            server.activate(source, target)
+            if source.endswith('/rollback.php'):
+                raise EOFError()
+
+        server.switch = Mock(side_effect=lost_reply)
+        with self.assertRaisesRegex(RuntimeError, 'Restored ' + OLD):
             server.deploy(self.out)
-        self.assertEqual(server.files[ENTRY], controller(NEW))
-        self.assertFalse(any(n.startswith('unpack-') for n in server.files))
+        self.assertEqual(server.switch.call_count, 2)
+        self.assertEqual(server.files[ENTRY], controller(OLD))
+
+    def test_unsafe_rollback_refused(self):
+        for path in (ENTRY, NEW + '/rollback.php', OLD + '/vendor/autoload.php', OLD + '/.htaccess'):
+            with self.subTest(path=path):
+                server = Server()
+                server.final_status = b'failed'
+
+                store = server.storbinary
+
+                def change_after_switch(command, stream):
+                    store(command, stream)
+                    if command.endswith('/switched.txt'):
+                        server.files[path] = controller('release1234567') if path == ENTRY else b''
+
+                server.storbinary = change_after_switch
+                server.switch = Mock(wraps=server.activate)
+                with self.assertRaisesRegex(RuntimeError, 'unconfirmed'):
+                    server.deploy(self.out)
+                server.switch.assert_called_once()
+                self.assertEqual(server.files[ENTRY], controller('release1234567' if path == ENTRY else NEW))
+
+    def test_cleanup_problems_keep_healthy_release(self):
+        for status in (b'healthy', b'skipped', b'cleanup-error'):
+            server = Server()
+            server.final_status = status
+            server.deploy(self.out)
+            self.assertEqual(server.files[ENTRY], controller(NEW))
 
     def test_refused_switch(self):
         server = Server()
@@ -305,24 +381,12 @@ class CleanupTest(unittest.TestCase):
         self.signal.write_text('nonce')
 
     def release(self, name):
-        folder = self.root / name
-        folder.mkdir()
-        (folder / '.htaccess').write_bytes(DENY)
-        paths = ['bootstrap/app.php', 'vendor/autoload.php', 'routes/web.php',
-                 'vendor/laravel/framework/src/Illuminate/Foundation/Application.php',
-                 'vendor/symfony/Session/Storage/Handler.php']
-        for path in paths:
-            (folder / path).parent.mkdir(parents=True, exist_ok=True)
-            (folder / path).write_text('fixture')
-        (folder / '.4ro-release.json').write_text(json.dumps({'release': name, 'files': paths}))
-        (folder / '.4ro-healthy').write_text(name)
-        return folder
+        return fixture_release(self.root, name)
 
     def request(self, healthy=True):
         page = make_page(NEW, 'digest', b'[]', int(time.time()) + 600, self.previous, 'nonce')
         # Stub the Laravel kernel only. Exercise the real gating and deletion code.
-        page = page.replace(b'function healthyRelease(): bool {',
-                            b'function healthyRelease(): bool { return ' +
+        page = page.replace(HEALTH, HEALTH + b' return ' +
                             (b'true' if healthy else b'false') + b';')
         (self.root / 'unpack.php').write_bytes(page)
         subprocess.check_output(['php', '-r',

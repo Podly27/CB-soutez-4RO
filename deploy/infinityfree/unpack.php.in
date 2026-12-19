@@ -87,6 +87,7 @@ try {
     }
     fclose($fp);
     if ($pos === 2 * $total) {
+        checkStep(rollbackAvailable() && healthyRelease(PREVIOUS));
         progress('ready-@ZIP@');
         echo 'Soubory jsou ověřené. Nechte kartu otevřenou až do dokončení úklidu.';
         button(true, 4000);

@@ -47,7 +47,7 @@ function removalPlan(string $name): ?array {
         $allowed = array_fill_keys($inventory['files'], true);
     }
     $temporary = ['.4ro-release.json', '.4ro-healthy', 'progress.txt', 'progress.txt.tmp',
-        'unpack.lock', 'application.zip', 'manifest.json', 'prepare.php', 'next.php', 'switched.txt'];
+        'unpack.lock', 'application.zip', 'manifest.json', 'prepare.php', 'next.php', 'rollback.php', 'switched.txt'];
     $files = [];
     $paths = [];
     $tree = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
@@ -105,12 +105,12 @@ function pruneReleases(): string {
     return "done-$removed-$kept";
 }
 
-function healthyRelease(): bool {
+function healthyRelease(string $release = LIVE): bool {
     // Use the installed Laravel kernel and production configuration, without
     // forwarding browser cookies or persisting the health check's session.
     define('LARAVEL_START', microtime(true));
     $_SERVER['SESSION_DRIVER'] = $_ENV['SESSION_DRIVER'] = 'array';
-    $app = require __DIR__ . '/' . LIVE . '/bootstrap/app.php';
+    $app = require __DIR__ . '/' . $release . '/bootstrap/app.php';
     $app->useEnvironmentPath(__DIR__);
     $app->usePublicPath(__DIR__ . '/public');
     $app->useStoragePath(__DIR__ . '/storage');
