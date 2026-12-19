@@ -11,12 +11,15 @@ jobs:
   php83-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
       - run: php docker/init-local.php
+      - run: composer validate --no-check-publish
+      - run: php tests/recaptcha-config.php
+      - run: node --test tests/recaptcha.cjs
       - name: Install dependencies (no-dev)
         run: composer install --no-dev --prefer-dist --optimize-autoloader
       - name: Smoke test Lumen bootstrap
@@ -26,21 +29,42 @@ jobs:
           php -r "require 'bootstrap/app.php'; echo \"boot ok\n\";"
 
   test:
+    strategy:
+      matrix:
+        php: ['8.2', '8.3']
     runs-on: ubuntu-latest
-    concurrency: common-test-deploy-prod-env
-    environment: common-test-deploy-prod-env
+    services:
+      db:
+        image: mariadb:10
+        env:
+          MARIADB_DATABASE: homestead
+          MARIADB_USER: homestead
+          MARIADB_PASSWORD: secret
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      validator:
+        image: ghcr.io/validator/validator@sha256:337fe2ca0a192bc888ab8c06da6780c70b8cc0fa759d8c41e8601b7de67e3cdb
+        ports:
+          - 8888/tcp
     steps:
-      - uses: actions/checkout@v4
-      - name: Clean up
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring, dom, curl
+          coverage: none
+      - run: php docker/init-local.php
+      - run: composer install --prefer-dist --no-interaction
+      - name: Run migrations and the full PHP test suite
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.db.ports[3306] }}
+          VNU_URL: http://127.0.0.1:${{ job.services.validator.ports[8888] }}
         run: |
-          docker compose down --rmi all -v --remove-orphans
-          git clean -dfx
-      - name: Run PHP 8.3 tests
-        run: |
-          docker compose build --build-arg PHP_IMAGE_TAG=8.3-fpm-alpine3.19 lumen
-          docker compose up -d db
-          UID_GID="$(id -u):$(id -g)" docker compose up lumen
-      - name: Clean up
-        run: |
-          docker compose down --rmi all -v --remove-orphans
-          git clean -dfx
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "$VNU_URL/" >/dev/null
+          php artisan migrate --force
+          vendor/bin/phpunit --fail-on-skipped --fail-on-risky

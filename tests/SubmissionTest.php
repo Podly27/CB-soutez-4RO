@@ -15,6 +15,26 @@ class SubmissionTest extends TestCase
 
         $this->get('/lang/cs');
 
+        $this->app->instance(\App\Services\DiaryDocumentLoader::class, new class extends \App\Services\DiaryDocumentLoader {
+            public function load(string $url, string $encoding = 'UTF-8'): Document
+            {
+                if (preg_match('~^https?://drive\\.cbdx\\.cz/xdenik1503\\.ht0m$~', $url) && $encoding === 'UTF-8') {
+                    $rows = [1 => ['Název expedice', 'Expedice Morava'], 2 => ['QTH - místo vysílání', 'Bystré'],
+                        3 => ['Lokátor stanoviště', 'JN99FO'], 16 => ['Počet uskutečněných spojení', '27 spojení']];
+                } elseif (preg_match('~^https?://www\\.cbpmr\\.cz/deniky/(19124|24597)\\.htm$~', $url) && $encoding === 'ISO-8859-2') {
+                    $rows = [5 => ['Volačka', 'Pepa Klobouky'], 6 => ['Místo vysílání', 'Malá Fatra Minčol'],
+                        7 => ['Lokátor stanoviště', 'JN99JC'], 17 => ['Počet spojení', '1']];
+                } else {
+                    throw new RuntimeException('Unexpected diary request');
+                }
+                $html = '<table class="tbl">';
+                for ($i = 1; $i <= 17; $i++) {
+                    [$label, $value] = $rows[$i] ?? ['', ''];
+                    $html .= "<tr><td>$label</td><td>$value</td></tr>";
+                }
+                return new Document(iconv('UTF-8', $encoding, $html.'</table>'), false, $encoding);
+            }
+        });
         $this->contest = Contest::factory()->create();
         $this->seeInDatabase('contest', [ 'name' => $this->contest->name ]);
         $this->usersToDelete = array();
@@ -216,12 +236,9 @@ class SubmissionTest extends TestCase
 
     public function testDiarySourceError()
     {
-        $originalUsername = config('ctvero.cbpmrInfoApiAuthUsername');
-        $originalPassword = config('ctvero.cbpmrInfoApiAuthPassword');
-        config([
-            'ctvero.cbpmrInfoApiAuthUsername' => 'test-user-test-user-test-user',
-            'ctvero.cbpmrInfoApiAuthPassword' => 'test-pass-test-pass-test-pass' ]);
-
+        $fetcher = Mockery::mock(\App\Services\Cbpmr\CbpmrShareFetcher::class);
+        $fetcher->shouldReceive('fetch')->once()->andThrow(new RuntimeException('Offline'));
+        $this->app->instance(\App\Services\Cbpmr\CbpmrShareFetcher::class, $fetcher);
         $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
@@ -229,9 +246,18 @@ class SubmissionTest extends TestCase
         $this->seeStatusCode(500);
         $this->response->assertSeeText('Deník se nepodařilo načíst.');
 
-        config([
-            'ctvero.cbpmrInfoApiAuthUsername' => $originalUsername,
-            'ctvero.cbpmrInfoApiAuthPassword' => $originalPassword ]);
+    }
+
+    private function useSharePage()
+    {
+        $fetcher = Mockery::mock(\App\Services\Cbpmr\CbpmrShareFetcher::class);
+        $fetcher->shouldReceive('fetch')->once()
+            ->with('https://www.cbpmr.info/share/4902b6', ['use_cookies' => true])
+            ->andReturn(['ok' => true, 'http_status' => 200, 'body' =>
+                '<title>Filip 84</title><div id="place">Olomouc</div><div id="locator">JN89PO</div>
+                 <table id="myTable"><tbody><tr><td>1</td><td>12:34</td>
+                 <td><span class="duplicity-name">Test</span></td></tr></tbody></table>']);
+        $this->app->instance(\App\Services\Cbpmr\CbpmrShareFetcher::class, $fetcher);
     }
 
     public function testDiarySourceCbdxCz()
@@ -300,9 +326,7 @@ class SubmissionTest extends TestCase
 
     public function testDiarySourceCbpmrInfo()
     {
-        if (! config('ctvero.cbpmrInfoApiUrl')) {
-            $this->markTestSkipped('Access to cbpmr.info API is not configured.');
-        }
+        $this->useSharePage();
         $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,
@@ -319,9 +343,7 @@ class SubmissionTest extends TestCase
 
     public function testDiarySourceCbpmrInfoPlainHttp()
     {
-        if (! config('ctvero.cbpmrInfoApiUrl')) {
-            $this->markTestSkipped('Access to cbpmr.info API is not configured.');
-        }
+        $this->useSharePage();
         $this->post('/submission', [
             '_csrf' => $this->csrfToken,
             'step' => 1,

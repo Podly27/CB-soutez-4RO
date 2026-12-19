@@ -7,7 +7,6 @@
 Homestead.json
 Homestead.yaml
 composer-setup.php
-composer.lock
 composer.phar
 
 /.env

@@ -6,7 +6,14 @@ class BasicTest extends TestCase
     {
         parent::setUp();
 
+        $this->contest = \App\Models\Contest::factory()->create();
         $this->sessionCookieName = 'ctvero_rocnich_obdobi_session';
+    }
+
+    public function tearDown(): void
+    {
+        $this->contest->delete();
+        parent::tearDown();
     }
 
     public function testIndex()
@@ -152,14 +159,14 @@ class BasicTest extends TestCase
 
     public function testCalendar()
     {
-        $this->get('/calendar?contest=Předkolo Zima 2020');
+        $this->get('/calendar?contest=Jaro 2021');
         $this->response->assertDownload();
         $this->seeStatusCode(200);
     }
 
     public function testCalendarOldUrl()
     {
-        $this->get('/kalendar?soutez=Předkolo Zima 2020');
+        $this->get('/kalendar?soutez=Jaro 2021');
         $this->seeStatusCode(302);
     }
 
@@ -189,8 +196,20 @@ class BasicTest extends TestCase
         }
         $originalConfig = config('app.env');
         config([ 'app.env' => 'production' ]);
-        $this->post('/message', []);
-        $this->seeStatusCode(403);
+        $this->get('/');
+        $csrf = (new \DiDom\Document($this->response->getContent()))->first('input[name=_csrf]')->value;
+        $this->response->assertSee('recaptcha/api.js?render=test-site-key');
+        $this->response->assertSee('data-form="contact-form"', false);
+        $this->post('/message', [
+            '_csrf' => $csrf,
+            'name' => 'Test',
+            'email' => 'test@example.test',
+            'subject' => 'Missing token',
+            'message' => 'Test',
+        ]);
+        $this->seeStatusCode(302);
+        $this->assertSame(['Zprávu se nepodařilo odeslat, zkuste to prosím později.'],
+            $this->app['session.store']->get('messageErrors'));
         config([ 'app.env' => $originalConfig ]);
     }
 
@@ -234,7 +253,9 @@ class BasicTest extends TestCase
         }
         $originalConfig = config('app.env');
         config([ 'app.env' => 'production' ]);
-        $this->post('/submission', [ 'step' => 1 ]);
+        $this->get('/submission');
+        $csrf = (new \DiDom\Document($this->response->getContent()))->first('input[name=_csrf]')->value;
+        $this->post('/submission', [ '_csrf' => $csrf, 'step' => 1 ]);
         $this->seeStatusCode(403);
         config([ 'app.env' => $originalConfig ]);
     }
@@ -270,7 +291,9 @@ class BasicTest extends TestCase
         }
         $originalConfig = config('app.env');
         config([ 'app.env' => 'production' ]);
-        $this->post('/submission', [ 'step' => 2 ]);
+        $this->get('/submission');
+        $csrf = (new \DiDom\Document($this->response->getContent()))->first('input[name=_csrf]')->value;
+        $this->post('/submission', [ '_csrf' => $csrf, 'step' => 2 ]);
         $this->seeStatusCode(403);
         config([ 'app.env' => $originalConfig ]);
     }
@@ -283,7 +306,7 @@ class BasicTest extends TestCase
 
     public function testContest()
     {
-        $this->get('/contest/Předkolo Zima 2020');
+        $this->get('/contest/Jaro 2021');
         $this->seeStatusCode(200);
     }
 

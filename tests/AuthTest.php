@@ -20,61 +20,71 @@ class AuthTest extends TestCase
         parent::tearDown();
     }
 
-    public function testLoginFacebook()
+    public static function providers(): array
     {
-        $this->get('/login/facebook');
-        $this->seeStatusCode(302);
-        $this->response->assertSeeTextInOrder([
-            'Redirecting to ',
-            'facebook.com',
-            'oauth',
-        ]);
+        return [['google', 'accounts.google.com'], ['facebook', 'www.facebook.com'], ['twitter', 'api.twitter.com']];
     }
 
-    public function testLoginFacebookCallbackError()
+    /** @dataProvider providers */
+    public function testLogin($provider, $host)
     {
-        $this->get('/login/facebook/callback');
-        $this->seeStatusCode(503);
-        $this->response->assertSeeText('Chyba poskytovatele autentizace: facebook');
-    }
-
-    public function testLoginGoogle()
-    {
-        $this->get('/login/google');
-        $this->seeStatusCode(302);
-        $this->response->assertSeeTextInOrder([
-            'Redirecting to ',
-            'google.com',
-            'oauth',
-        ]);
-    }
-
-    public function testLoginGoogleCallbackError()
-    {
-        $this->get('/login/google/callback');
-        $this->seeStatusCode(503);
-        $this->response->assertSeeText('Chyba poskytovatele autentizace: google');
-    }
-
-    public function testLoginTwitter()
-    {
-        if (! config('services.twitter.client_id')) {
-            $this->markTestSkipped('Twitter OAuth is not configured.');
+        $this->get('/login/'.$provider);
+        $this->response->assertRedirect('/auth/'.$provider);
+        if ($provider === 'twitter') {
+            // OAuth 1 normally requests a temporary token from Twitter.
+            \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()->with('twitter')
+                ->andReturn(new class {
+                    public function redirect() { return redirect('https://api.twitter.com/oauth/authenticate'); }
+                });
         }
-        $this->get('/login/twitter');
+        $this->get('/auth/'.$provider);
         $this->seeStatusCode(302);
-        $this->response->assertSeeTextInOrder([
-            'Redirecting to ',
-            'twitter.com',
-            'oauth',
-        ]);
+        $location = $this->response->headers->get('Location');
+        $this->assertSame('https', parse_url($location, PHP_URL_SCHEME));
+        $this->assertSame($host, parse_url($location, PHP_URL_HOST));
+        $this->assertStringContainsString('oauth', $location);
     }
 
-    public function testLoginTwitterCallbackError()
+    /** @dataProvider providers */
+    public function testLoginCallbackError($provider, $host)
     {
-        $this->get('/login/twitter/callback');
-        $this->seeStatusCode(503);
-        $this->response->assertSeeText('Chyba poskytovatele autentizace: twitter');
+        $this->get('/login/'.$provider.'/callback');
+        $this->response->assertRedirect('/auth/'.$provider.'/callback');
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()->with($provider)
+            ->andThrow(new RuntimeException('Provider unavailable'));
+        $this->get('/auth/'.$provider.'/callback');
+        $this->response->assertRedirect('/login');
+        $this->assertStringContainsString($provider === 'facebook' ? 'Facebook login error' : $provider,
+            $this->app['session.store']->get('errors')[0]);
+    }
+
+    public function testGoogleCallbackSignsInExistingUser()
+    {
+        $user = User::factory()->create();
+        $this->usersToDelete[] = $user->id;
+        $profile = (new \Laravel\Socialite\Two\User)->map([
+            'id' => 'fake-google-'.$user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'avatar' => 'https://example.test/avatar.png',
+        ]);
+        $driver = Mockery::mock(\Laravel\Socialite\Contracts\Provider::class);
+        $driver->shouldReceive('user')->once()->andReturn($profile);
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->once()
+            ->with('google')->andReturn($driver);
+
+        try {
+            $this->get('/auth/google/callback');
+            $this->seeStatusCode(302);
+            $this->assertSame($user->id, Auth::id());
+            $this->seeInDatabase('user_provider', [
+                'user_id' => $user->id,
+                'provider' => 'google',
+                'provider_uid' => $profile->getId(),
+            ]);
+        } finally {
+            $user->providers()->delete();
+        }
     }
 
     public function testUnsupportedAuthProvider()
@@ -91,7 +101,7 @@ class AuthTest extends TestCase
 
         $this->get('/');
         Auth::login($user);
-        $this->get('/login/google');
+        $this->get('/auth/google');
         $this->seeStatusCode(302);
         $this->get('/');
         $this->response->assertSeeText('Uživatelský účet je již přihlášen.');
@@ -104,7 +114,7 @@ class AuthTest extends TestCase
 
         $this->get('/');
         Auth::login($user);
-        $this->get('/login/google/callback');
+        $this->get('/auth/google/callback');
         $this->seeStatusCode(302);
         $this->get('/');
         $this->response->assertSeeText('Uživatelský účet je již přihlášen.');

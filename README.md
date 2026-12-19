@@ -2,8 +2,8 @@
 
 ## This Application
 
-[![Test](https://github.com/fivaldi/ctvero-rocnich-obdobi/actions/workflows/test.yml/badge.svg)](https://github.com/fivaldi/ctvero-rocnich-obdobi/actions/workflows/test.yml)
-[![Prod](https://github.com/fivaldi/ctvero-rocnich-obdobi/actions/workflows/prod.yml/badge.svg)](https://github.com/fivaldi/ctvero-rocnich-obdobi/actions/workflows/prod.yml)
+[![Test](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/test.yml/badge.svg)](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/test.yml)
+[![Prod](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/prod.yml/badge.svg)](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/prod.yml)
 
 ### Development and Testing
 
@@ -28,10 +28,15 @@ docker exec -it ctvero-lumen sh  # for the app server, then run e.g.: composer, 
 docker exec -it ctvero-db sh  # for the db server
 ```
 
-Local tests can be run as follows:
+Run only against a disposable local database. The suite creates and deletes test records.
+The HTML validator runs locally. OAuth callbacks and remote diary downloads use test
+fixtures. To run the tests with the development containers above, use
 
 ```
-docker exec ctvero-lumen vendor/bin/phpunit -v
+docker compose --profile test up -d validator
+docker exec ctvero-lumen vendor/bin/phpunit --fail-on-skipped --fail-on-risky
+docker exec ctvero-lumen php tests/recaptcha-config.php
+node --test tests/recaptcha.cjs
 ```
 
 ## Architektura aplikace (stručně)
@@ -172,7 +177,7 @@ Doporučení:
 - **Konfigurace:** `APP_URL` se čte z prostředí a používá se v konfiguraci aplikace. Další provozní odkazy (repo, issues, Mapbox, reCAPTCHA) jsou řízeny přes `.env` klíče v `config/ctvero.php`.  
 - **Autentizace:** OAuth callbacky pro Facebook/Google/Twitter jsou definovány v `config/services.php` a jejich hodnoty se čtou z `.env`.  
 - **CI/CD:**  
-  - `test.yml` spouští testy v Dockeru na PHP 8.2.  
+  - `test.yml` spouští PHPUnit na PHP 8.2 a 8.3 s dočasnou MariaDB a lokálním validátorem HTML.
   - `security-audit.yml` spouští `composer audit` (včetně pravidelného plánování).  
   - `prod.yml` nasazuje po úspěšných testech na `main`.  
 - **Deploy a tajemství:** Produkční deploy dešifruje `deploy-prod-files/.env.gpg` pomocí `CTVERO_DEPLOY_PROD_SECRET`, instaluje závislosti, publikuje artefakty přes FTP a volá API endpoint pro migrace.  
@@ -180,7 +185,7 @@ Doporučení:
 ## Návrhy úprav / zlepšení
 
 1. **Udržet konzistentní verze závislostí**  
-   - Doporučení: commitovat `composer.lock` a držet jej v repu, aby lokální/CI/build prostředí běželo na stejných verzích.  
+   - Používejte `composer install` s verzemi z `composer.lock`. Lumen 12 je vývojová větev bez aktivní údržby. Před nasazením ověřte PHP a migrace na kopii databáze a naplánujte přechod na podporovaný framework.
 2. **Standardizovat konfiguraci domén a služeb**  
    - Doplnit do dokumentace seznam `.env` klíčů, které jsou vázané na doménu: `APP_URL`, OAuth callbacky (Facebook/Google/Twitter), reCAPTCHA site key a případně `CTVERO_REPOSITORY_URL` / `CTVERO_ISSUES_REPORT_URL`.  
 3. **Přidat kontrolní checklist pro provoz**  

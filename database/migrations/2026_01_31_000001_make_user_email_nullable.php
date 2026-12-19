@@ -1,9 +1,10 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Schema\Blueprint;
 
-class MakeUserEmailNullableAgain extends Migration
+return new class extends Migration
 {
     /**
      * Run the migrations.
@@ -12,7 +13,9 @@ class MakeUserEmailNullableAgain extends Migration
      */
     public function up()
     {
-        DB::statement("ALTER TABLE `user` MODIFY `email` VARCHAR(255) NULL");
+        Schema::table('user', function (Blueprint $table) {
+            $table->string('email')->nullable(true)->change();
+        });
     }
 
     /**
@@ -22,6 +25,8 @@ class MakeUserEmailNullableAgain extends Migration
      */
     public function down()
     {
-        DB::statement("ALTER TABLE `user` MODIFY `email` VARCHAR(255) NOT NULL");
+        Schema::table('user', function (Blueprint $table) {
+            $table->string('email')->nullable(false)->change();
+        });
     }
-}
+};

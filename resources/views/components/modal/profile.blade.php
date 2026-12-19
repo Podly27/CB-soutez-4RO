@@ -2,7 +2,7 @@
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title"><x-avatar/>{{ __('Můj profil') }}</h4>
+                <h3 class="modal-title h4"><x-avatar/>{{ __('Můj profil') }}</h3>
                 <button type="button" class="close" data-dismiss="modal">
                     <span>&times;</span>
                 </button>

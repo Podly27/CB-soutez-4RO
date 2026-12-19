@@ -12,6 +12,17 @@
     <php>
         <!-- Exercise missing-token checks without contacting Google. -->
         <env name="CTVERO_RECAPTCHA_SITE_KEY" value="test-site-key"/>
+        <env name="GOOGLE_CLIENT_ID" value="test-client" force="true"/>
+        <env name="GOOGLE_CLIENT_SECRET" value="test-only" force="true"/>
+        <env name="GOOGLE_REDIRECT_URI" value="http://localhost/auth/google/callback" force="true"/>
+        <env name="FACEBOOK_APP_ID" value="test-client" force="true"/>
+        <env name="FACEBOOK_APP_SECRET" value="test-only" force="true"/>
+        <env name="FACEBOOK_REDIRECT_URI" value="http://localhost/auth/facebook/callback" force="true"/>
+        <env name="TWITTER_CLIENT_ID" value="test-client" force="true"/>
+        <env name="TWITTER_CLIENT_SECRET" value="test-only" force="true"/>
+        <env name="TWITTER_REDIRECT_URI" value="http://localhost/auth/twitter/callback" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="MAIL_FROM_ADDRESS" value="web@example.test" force="true"/>
         <env name="APP_ENV" value="testing"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

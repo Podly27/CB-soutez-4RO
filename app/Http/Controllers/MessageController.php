@@ -50,7 +50,8 @@ class MessageController extends Controller
                 ?: env('CTVERO_OWNER_EMAIL')
                 ?: env('OWNER_MAIL')
                 ?: config('CTVERO_OWNER_MAIL')
-                ?: config('ctvero.owner_mail');
+                ?: config('ctvero.owner_mail')
+                ?: config('ctvero.ownerMail');
             if (empty($ownerMail)) {
                 $this->storeMessageFallback($payload, $request);
                 Session::flash('messageErrors', [__('Kontakt není nastaven. Zkuste později.')]);
