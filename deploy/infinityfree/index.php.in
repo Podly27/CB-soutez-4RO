@@ -1,0 +1,10 @@
+<?php
+use Illuminate\Http\Request;
+define('LARAVEL_START', microtime(true));
+$root = dirname(__DIR__);
+$_SERVER['GOOGLE_REDIRECT_URI'] = $_ENV['GOOGLE_REDIRECT_URI'] = 'https://4ro.infinityfreeapp.com/auth/google/callback';
+$app = require $root.'/@RELEASE@/bootstrap/app.php';
+$app->useEnvironmentPath($root);
+$app->usePublicPath(__DIR__);
+$app->useStoragePath($root.'/storage');
+$app->handleRequest(Request::capture());

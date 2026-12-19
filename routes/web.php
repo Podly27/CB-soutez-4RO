@@ -71,16 +71,16 @@ $router->get('/health', function () {
             return file_exists(base_path('vendor/autoload.php'));
         }, false),
         'storage_dir' => $safeValue(static function () {
-            return is_dir(base_path('storage'));
+            return is_dir(storage_path());
         }, false),
         'storage_writable' => $safeValue(static function () {
-            return is_writable(base_path('storage'));
+            return is_writable(storage_path());
         }, false),
         'logs_dir' => $safeValue(static function () {
-            return is_dir(base_path('storage/logs'));
+            return is_dir(storage_path('logs'));
         }, false),
         'logs_writable' => $safeValue(static function () {
-            return is_writable(base_path('storage/logs'));
+            return is_writable(storage_path('logs'));
         }, false),
         'cache_dir' => $safeValue(static function () {
             return is_dir(base_path('bootstrap/cache'));

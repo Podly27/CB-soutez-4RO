@@ -1,39 +1,52 @@
----
-name: Deploy via FTP
-
+name: InfinityFree
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to 4ro.infinityfreeapp.com after testing
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infinityfree-4ro
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@v5
         with:
-          php-version: '8.3'
-      - name: Install dependencies
-        run: composer install --no-dev --prefer-dist --optimize-autoloader
-      - name: Deploy via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
         with:
-          server: ${{ secrets.FTP_HOST }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          port: ${{ secrets.FTP_PORT || '21' }}
-          server-dir: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
-          local-dir: ./
-          exclude: |
-            **/.git*/**
-            **/.github/**
-            **/deploy-prod-files/**
-            **/docker/**
-            **/node_modules/**
-            **/tests/**
-            **/.env*
-            **/README.md
-            **/phpunit.xml
-            **/docker-compose.yml
+          php-version: '8.4'
+      - run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-scripts
+      - run: composer check-platform-reqs --no-dev
+      - name: Build application and separate front controller
+        run: python3 deploy/infinityfree/release.py build "$RUNNER_TEMP/4ro"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: infinityfree-${{ github.sha }}
+          path: ${{ runner.temp }}/4ro/*.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stage over FTPS and switch public/index.php last
+        if: inputs.publish && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT || '21' }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || 'htdocs/' }}
+        run: python3 deploy/infinityfree/release.py publish "$RUNNER_TEMP/4ro"

@@ -1,22 +1,26 @@
-# InfinityFree deploy & databáze (bez SSH)
+# 4RO na InfinityFree
 
-Tento dokument shrnuje minimální kroky pro nasazení na InfinityFree tak, aby byl web znovu nasaditelný bez dohledávání detailů a aby v produkci nezůstaly debug díry.
+## Nasazení na stávající hosting
 
-## A) Požadavky hostingu
-- **PHP 8.3 nebo 8.4**.
-- Writable adresáře:
-  - `storage/`
-  - `storage/logs/`
-  - `bootstrap/cache/`
-- Produkční URL (HTTPS): **https://4ro.infinityfreeapp.com**
+Zápis do `main` spouští testy a audit. Nasazení vyžaduje ruční spuštění **Actions → InfinityFree → Run workflow** z větve `main`.
 
-## B) Deploy pravidla
-- **`vendor/` musí být nasazený** (InfinityFree nemá Composer/SSH).
-- **`.env` se nedeployuje** – zůstává pouze na serveru.
-- `bootstrap/cache` musí existovat (hlídá se přes `bootstrap/cache/.gitignore`).
-- Po změnách Blade šablon smaž `storage/framework/views/*.php` (InfinityFree bez artisan).
+1. Zkontrolujte aktuální zálohu webu a databáze, volné místo i počet dostupných souborů. Poznamenejte si aktivní vydání a uložte kopii `htdocs/public/index.php` pro návrat.
+2. Pro zkoušku ponechte `publish` vypnuté. Po testech na PHP 8.3 a 8.4 se na PHP 8.4 vytvoří artefakt se soubory `application.zip` a `entry.zip`. Tento režim se k hostingu nepřipojuje.
+3. Pro skutečné nasazení spusťte workflow se zapnutým `publish`. Vznikne nová dvojice archivů se společným identifikátorem. Přenos používá FTPS s ověřením certifikátu a tajné hodnoty `FTP_HOST`, `FTP_USERNAME`, `FTP_PASSWORD`. Výchozí port je 21 a kořen je `/htdocs`. Zkontrolujte, že údaje patří webu 4RO.
+4. Přenos vyžaduje aktivní vstupní soubor odpovídající šabloně. Workflow založí novou složku, nejprve uloží ochranný `.htaccess`, ověří velikosti nahraných souborů a obsah nového vstupního souboru. Před přepnutím znovu zkontroluje stav větve a aktivní soubor. Nakonec přejmenuje připravený soubor na `public/index.php`. Staré vydání zůstává na serveru.
+5. Ověřte [stav aplikace](https://4ro.infinityfreeapp.com/health), úvodní stránku, výsledky, profil a administraci. Vyzkoušejte přihlášení Google a reCAPTCHA jako host. Prázdný kontakt musí po ověření vrátit chyby povinných polí bez odeslání e-mailu.
 
-## C) DB setup
+Pokud FTPS selže, zkontrolujte aktivní vstupní soubor. Workflow jej před přejmenováním nemaže. Při ručním nasazení přes správce souborů rozbalte v `htdocs` nejprve `application.zip` z nového běhu do dosud nepoužitého vydání. Po ověření obsahu rozbalte ve stejném kořeni `entry.zip` ze stejného běhu. Neúplný přenos nepřepínejte.
+
+## Rozložení a návrat
+
+- Výchozí vydání je `htdocs/release4c8a0121`. Nová vydání používají `release<krátký SHA>-<běh>-<pokus>`. Každé obsahuje vlastní `vendor` a zapisovatelnou složku `bootstrap/cache`.
+- Sdílené `htdocs/.env`, `htdocs/storage` včetně obsahu webu, původní kořenový směrovač a veřejné soubory mimo `public/index.php` zůstávají na místě. Případné změny statických souborů nebo obsahu vyžadují samostatnou kontrolu a přenos. Artefakt není úplnou zálohou webu.
+- Šablona `deploy/infinityfree/index.php.in` nastavuje pro tento hosting `https://4ro.infinityfreeapp.com/auth/google/callback` před načtením prostředí. Při změně domény upravte i šablonu a registraci u Googlu. Lokální vývoj používá běžný `public/index.php`.
+- Automatické migrace běží pouze v dočasné testovací databázi. Změny schématu předem ověřte na kopii. Nasazení nepřenáší `.env` ani nespouští migrace na hostingu.
+- Pro návrat obnovte uložený `htdocs/public/index.php` předchozího vydání, jehož složka je stále přítomná. Ověřte web a přihlášení. Databázi ani sdílená data neobnovujte kvůli výměně kódu.
+
+## První konfigurace databáze na novém účtu
 ### 1) Vytvoření DB v InfinityFree
 1. Přihlas se do klientské zóny InfinityFree.
 2. Otevři **MySQL Databases**.
@@ -49,7 +53,7 @@ DB_PASSWORD=YOUR_PASSWORD
 3. Po úspěchu se vytvoří marker `storage/app/setup_done` a endpoint vrátí **410 Gone** při dalším pokusu.
 4. **Po dokončení smaž `SETUP_TOKEN` z `.env`.**
 
-## D) Diagnostika
+## Diagnostika
 - **/health**
   - Vrací JSON pouze se základními informacemi o konfiguraci a stavu (bez citlivých hodnot).
   - Je bezpečný pro veřejné použití.
@@ -59,7 +63,7 @@ DB_PASSWORD=YOUR_PASSWORD
   - Doporučení: **DIAG_TOKEN držet mimo git**.
   - Logy ze `storage/logs` nikdy nevystavovat veřejně (blokovat přes `.htaccess`/webserver).
 
-## E) Admin rozhraní
+## Admin rozhraní
 - Admin rozhraní je dostupné na **/admin** (odkaz se zobrazuje jen adminům).
 - Admini jsou definovaní v `.env` pomocí e-mailu uživatele:
   - `ADMIN_EMAILS="mail1@x.cz,mail2@y.cz"` (CSV seznam, mezery se ignorují).
@@ -86,13 +90,3 @@ DB_PASSWORD=YOUR_PASSWORD
 - Mail & kontakt (viz `docs/CONTACT.md`).
 - reCAPTCHA (pokud je zapnutá, viz `docs/CONTACT.md`).
 - `ADMIN_EMAILS` / `ADMIN_EMAIL` pro admin rozhraní (viz sekce E).
-
-## CI / Workflows (co se ověřuje)
-- CI běží na **PHP 8.3 nebo 8.4**.
-- Smoke test pro Laravel:
-  - `php artisan --version`
-  - bootstrap + autoload kontrola (bez `route:list`).
-
-## Poznámka k deployi
-- `.env` se vytváří ručně na serveru dle `.env.example.infinityfree`.
-- Secrets nikdy necommituj do gitu.

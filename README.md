@@ -150,12 +150,10 @@ Poznámky pro `cbpmr.info`:
 4. Fix **minimálně** v `SubmissionController::submit()` (step=2) – zásada: nehrabat do middleware.  
 5. Po změně Blade šablon smaž `storage/framework/views/*.php`.  
 
-## Deployment notes (InfinityFree)
+## Nasazení na InfinityFree
 
-- PHP 8.3, deploy přes GitHub Actions.  
-- Writable adresáře: `storage/`, `storage/logs/`, `bootstrap/cache/`.  
-- Po změnách view mazat `storage/framework/views/*.php` (na InfinityFree bez artisan).  
-- Logy ze `storage/logs` nikdy nevystavovat veřejně.  
+[Postup nasazení a návratu](docs/INFINITYFREE.md) popisuje oddělená vydání Laravelu 13,
+sdílené úložiště a návratovou adresu Google přes HTTPS.
 
 ## Dokumentace prostředí (ENV)
 
@@ -179,8 +177,7 @@ Doporučení:
 - **CI/CD:**  
   - `test.yml` spouští PHPUnit na PHP 8.3 a 8.4 s dočasnou MariaDB a lokálním validátorem HTML.
   - `security-audit.yml` spouští `composer audit` (včetně pravidelného plánování).  
-  - `prod.yml` nasazuje po úspěšných testech na `main`.  
-- **Deploy a tajemství:** Produkční deploy dešifruje `deploy-prod-files/.env.gpg` pomocí `CTVERO_DEPLOY_PROD_SECRET`, instaluje závislosti, publikuje artefakty přes FTP a volá API endpoint pro migrace.  
+  - Zápis do `main` spouští testy. Workflow InfinityFree se spouští ručně a ve výchozím stavu jen připraví balíčky.
 
 ## Návrhy úprav / zlepšení
 
@@ -203,11 +200,11 @@ Níže je doporučený, bezpečný postup s jasnými kontrolami:
    - Připravte nové DNS záznamy (A/AAAA/CNAME) a snižte TTL pro rychlé přepnutí.  
    - Vystavte TLS certifikát pro novou doménu (např. Let’s Encrypt).  
 2. **Aktualizace `.env`/secrets**  
-   - Změňte `APP_URL` v produkčním `.env` (resp. `deploy-prod-files/.env.gpg`).  
-   - Upravte OAuth callback URL (`FACEBOOK_CALLBACK_URL`, `GOOGLE_CALLBACK_URL`, `TWITTER_CALLBACK_URL`).  
+   - Změňte `APP_URL` v produkčním `.env`.
+   - Upravte OAuth callback URL (`FACEBOOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI`, `TWITTER_REDIRECT_URI`).
    - Zkontrolujte doménové klíče služeb: reCAPTCHA (site key), Mapbox, případně `CTVERO_REPOSITORY_URL` a `CTVERO_ISSUES_REPORT_URL`.  
 3. **Aplikace a API migrace**  
-   - Po nasazení ověřte `/health` endpoint a běh migrací (deploy je volá přes API).  
+   - Ověřte `/health`. Workflow žádné produkční migrace nespouští.
 4. **Webserver / reverse proxy**  
    - Upravte v hostingu konfiguraci virtuálního hostu (Apache/Nginx) na novou doménu.  
 5. **Přesměrování (301)**  
@@ -215,37 +212,6 @@ Níže je doporučený, bezpečný postup s jasnými kontrolami:
 6. **Testovací checklist po migraci**  
    - Ověřte homepage, formulář pro zprávu, přihlášení přes OAuth, endpointy API a statická aktiva.  
    - Sledujte logy a chybovost v prvních hodinách po přepnutí.  
-
-### Deployment
-
-#### Automated Workflow (preferred)
-
-Long story short: After a successfully tested PR merge to the production branch (`main`), the application gets deployed.
-
-As of 2021/11, we're using GitHub Actions for this.
-There's a strong secret (see `CTVERO_DEPLOY_PROD_SECRET` environment variable) which decrypts the file `deploy-prod-files/.env.gpg`. This file contains all other secrets which are necessary for application deployment and runtime. See also `docker/entrypoint.sh`, `docker-compose.yml` and `.github/workflows/prod.yml`.
-
-#### Manual Workflow
-
-Prerequisites:
-
-- Locally cloned up-to-date production branch (`main`) which has successful tests in GitHub Actions CI. (See above.)
-- No `ctvero-*` docker containers/images artifacts are present. (Check using `docker ps -a`, `docker images` and/or remove those artifacts using `docker rm`, `docker rmi`.)
-- No repository artifacts are present. (Check using `git status --ignored` and/or remove those artifacts using `git clean -fdx`.)
-
-Deployment Steps:
-
-```
-docker-compose build --build-arg PHP_IMAGE_TAG=8.3-fpm-alpine3.19 deploy-prod  # for PHP 8.3 webhosting
-UID_GID="$(id -u):$(id -g)" CTVERO_DEPLOY_PROD_SECRET="some-very-long-secret" docker-compose up deploy-prod  # deploys the app
-```
-
-#### InfinityFree hosting
-
-Pro jednoduchý hosting InfinityFree je připraven checklist a ukázkový `.env`:
-
-- `deploy-prod-files/INFINITYFREE.md`
-- `deploy-prod-files/.env.infinityfree.example`
 
 ### License
 
@@ -267,7 +233,7 @@ Samotný přechod na Laravel nepřidává databázovou migraci.
 ### APP_URL / doména
 
 - **Lokální vývoj:** nastavuje se v `.env` (soubor není commitovaný).  
-- **Produkce:** hodnota je v `deploy-prod-files/.env.gpg` a dešifruje se v `prod` workflow.  
+- **Produkce:** hodnota je ve sdíleném `htdocs/.env` na hostingu.
 - Změna `APP_URL` ovlivňuje generované odkazy (např. `route()`, URL helpery, odkazy v e-mailech).  
 
 ### Healthcheck endpoint
