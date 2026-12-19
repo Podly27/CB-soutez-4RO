@@ -28,7 +28,7 @@ class ContestController extends Controller
                     'qthLocatorLat' => $diary->qth_locator_lat,
                     'categoryName' => __($diary->category->name),
                     'categoryMapMarkerColor' => $diary->category->map_marker_color,
-                    'diaryUrl' => $diary->diary_url,
+                    'diaryUrl' => $diary->diary_link,
                     'qsoCount' => $diary->qso_count
                 ];
             }

@@ -28,8 +28,8 @@
         </td>
         <td class="col-1 d-none d-{{ $terse ? 'lg' : 'md' }}-table-cell">{{ $diary['qth_locator'] }}</td>
         <td class="col-1">
-            @if ($diary['diary_url'])
-            <a href="{{ $diary['diary_url'] }}" target="_blank"><i class="fa fa-book fa-lg"></i></a>
+            @if ($diary->diary_link)
+            <a href="{{ $diary->diary_link }}" target="_blank" rel="noopener"><i class="fa fa-book fa-lg"></i></a>
             @endif
         </td>
         <td class="col-1">{{ $diary['qso_count'] }}</td>
