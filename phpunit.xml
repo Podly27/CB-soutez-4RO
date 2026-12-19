@@ -23,6 +23,7 @@
         <env name="TWITTER_REDIRECT_URI" value="http://localhost/auth/twitter/callback" force="true"/>
         <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="MAIL_FROM_ADDRESS" value="web@example.test" force="true"/>
+        <env name="ADMIN_EMAILS" value="admin@example.test" force="true"/>
         <env name="APP_ENV" value="testing"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

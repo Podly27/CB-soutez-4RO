@@ -22,7 +22,7 @@ class ClientLocale
         if (Session::has('locale')) {
             app('translator')->setLocale(Session::get('locale'));
         } else {
-            $clientLocales = preg_split('/,|;/', $request->server('HTTP_ACCEPT_LANGUAGE'));
+            $clientLocales = preg_split('/,|;/', $request->server('HTTP_ACCEPT_LANGUAGE', ''));
             foreach ($clientLocales as $locale) {
                 $localeWithoutVariant = preg_split('/-/', $locale)[0];
                 if (in_array($localeWithoutVariant, config('ctvero.locales'))) {

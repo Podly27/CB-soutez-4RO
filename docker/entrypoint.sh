@@ -11,7 +11,7 @@ php -v
 
 if [[ "$CTVERO_DEPLOY_PROD" == "true" ]]
 then
-    # Decrypt .env, install Lumen, upload content to the FTP and migrate DB via HTTP request
+    # Decrypt .env, install Laravel, upload content to the FTP and migrate DB via HTTP request
     # Clean up the tree from artifacts of previous (unsuccessful) runs
     rm -rf deploy-prod-files/.env vendor/
     # Do NOT expose more than necessary!
@@ -49,7 +49,7 @@ then
     php artisan migrate
     exec vendor/bin/phpunit --fail-on-skipped --fail-on-risky
 else
-    # Install Lumen, migrate DB, start Lumen (foreground) and keep running
+    # Install Laravel, migrate DB, start Laravel (foreground) and keep running
     composer install
     php artisan migrate
     php -S lumen:8000 -t public

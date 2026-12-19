@@ -168,7 +168,7 @@ class DebugCbpmrController extends Controller
         }
     }
 
-    public function parse(\Laravel\Lumen\Http\Request $request)
+    public function parse(\Illuminate\Http\Request $request)
     {
         $stage = 'start';
         try {

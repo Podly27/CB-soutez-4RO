@@ -9,8 +9,8 @@ class ApiV0Test extends TestCase
     {
         parent::setUp();
 
-        $this->get('/lang/cs');
-        $this->get('/');
+        $response = $this->get('/lang/cs');
+        $response = $this->get('/');
 
         $this->sessionSafeToken = Utilities::getSessionSafeToken();
         $this->usersToDelete = array();
@@ -25,150 +25,144 @@ class ApiV0Test extends TestCase
 
     public function testApiV0BasicUrl()
     {
-        $this->get('/api/v0');
-        $this->seeStatusCode(404);
+        $response = $this->get('/api/v0');
+        $response->assertStatus(404);
     }
 
     public function testApiV0NonExistingEndpoint()
     {
-        $this->get('/api/v0/nonexisting/endpoint');
-        $this->seeStatusCode(404);
+        $response = $this->get('/api/v0/nonexisting/endpoint');
+        $response->assertStatus(404);
     }
 
     public function testApiV0AppMigrateEndpointWrongRequestMethod()
     {
-        $this->post('/api/v0/app/migrate');
-        $this->seeStatusCode(405);
+        $response = $this->post('/api/v0/app/migrate');
+        $response->assertStatus(405);
     }
 
     public function testApiV0AppMigrateEndpointWithoutAuth()
     {
-        $this->get('/api/v0/app/migrate');
-        $this->seeStatusCode(403);
+        $response = $this->get('/api/v0/app/migrate');
+        $response->assertStatus(403);
     }
 
     public function testApiV0AppMigrateEndpointWithAuth()
     {
-        $this->get('/api/v0/app/migrate', $headers = [ 'X-Ctvero-API-Admin-Secret' => config('ctvero.apiAdminSecret') ]);
-        $this->response->assertSeeText('0');
-        $this->seeStatusCode(200);
+        $response = $this->get('/api/v0/app/migrate', $headers = [ 'X-Ctvero-API-Admin-Secret' => config('ctvero.apiAdminSecret') ]);
+        $response->assertSeeText('0');
+        $response->assertStatus(200);
     }
 
     public function testApiV0UtilGpsToLocatorMissingSessionSafeToken()
     {
-        $this->post('/api/v0/util/gpsToLocator', []);
-        $this->seeStatusCode(403);
+        $response = $this->post('/api/v0/util/gpsToLocator', []);
+        $response->assertStatus(403);
     }
 
     public function testApiV0UtilGpsToLocatorMissingGpsLonLat()
     {
-        $this->post('/api/v0/util/gpsToLocator', [
+        $response = $this->post('/api/v0/util/gpsToLocator', [
             '_token' => $this->sessionSafeToken
         ]);
-        $this->seeJSON([
-            'errors' => [
+        $response->assertJsonPathCanonicalizing('errors', [
                 'Pole gps lat je vyžadováno.',
                 'Pole gps lon je vyžadováno.'
-            ]
-        ]);
-        $this->seeStatusCode(422);
+            ]);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UtilGpsToLocatorGpsLonLatOutOfRange()
     {
-        $this->post('/api/v0/util/gpsToLocator', [
+        $response = $this->post('/api/v0/util/gpsToLocator', [
             '_token' => $this->sessionSafeToken,
             'gpsLon' => 180.1,
             'gpsLat' => 90.1,
         ]);
-        $this->seeJSON([
-            'errors' => [
+        $response->assertJsonPathCanonicalizing('errors', [
                 'Pole gps lat neobsahuje hodnotu v rozmezí od -90 do 90.',
                 'Pole gps lon neobsahuje hodnotu v rozmezí od -180 do 180.'
-            ]
-        ]);
-        $this->seeStatusCode(422);
+            ]);
+        $response->assertStatus(422);
 
-        $this->post('/api/v0/util/gpsToLocator', [
+        $response = $this->post('/api/v0/util/gpsToLocator', [
             '_token' => $this->sessionSafeToken,
             'gpsLon' => -180.1,
             'gpsLat' => -90.1,
         ]);
-        $this->seeJSON([
-            'errors' => [
+        $response->assertJsonPathCanonicalizing('errors', [
                 'Pole gps lat neobsahuje hodnotu v rozmezí od -90 do 90.',
                 'Pole gps lon neobsahuje hodnotu v rozmezí od -180 do 180.'
-            ]
-        ]);
-        $this->seeStatusCode(422);
+            ]);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UtilGpsToLocator()
     {
-        $this->post('/api/v0/util/gpsToLocator', [
+        $response = $this->post('/api/v0/util/gpsToLocator', [
             '_token' => $this->sessionSafeToken,
             'gpsLon' => 17.2490453,
             'gpsLat' => 49.8127925
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'gpsLon' => 17.2490453,
             'gpsLat' => 49.8127925,
             'qthLocator' => 'JN89OT'
         ]);
-        $this->seeStatusCode(200);
+        $response->assertStatus(200);
     }
 
     public function testApiV0UtilLocatorToGpsMissingSessionSafeToken()
     {
-        $this->post('/api/v0/util/locatorToGps', []);
-        $this->seeStatusCode(403);
+        $response = $this->post('/api/v0/util/locatorToGps', []);
+        $response->assertStatus(403);
     }
 
     public function testApiV0UtilLocatorToGpsMissingQthLocator()
     {
-        $this->post('/api/v0/util/locatorToGps', [
+        $response = $this->post('/api/v0/util/locatorToGps', [
             '_token' => $this->sessionSafeToken
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'errors' => [
                 'Pole qth locator je vyžadováno.'
             ]
         ]);
-        $this->seeStatusCode(422);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UtilLocatorToGpsInvalidLocator()
     {
-        $this->post('/api/v0/util/locatorToGps', [
+        $response = $this->post('/api/v0/util/locatorToGps', [
             '_token' => $this->sessionSafeToken,
             'qthLocator' => 'XXXXXX'
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'errors' => [
                 'Pole qth locator neobsahuje platný QTH lokátor.'
             ]
         ]);
-        $this->seeStatusCode(422);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UtilLocatorToGps()
     {
-        $this->post('/api/v0/util/locatorToGps', [
+        $response = $this->post('/api/v0/util/locatorToGps', [
             '_token' => $this->sessionSafeToken,
             'qthLocator' => 'JN89OT'
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'qthLocator' => 'JN89OT',
             'gpsLon' => 17.208333333333336,
             'gpsLat' => 49.8125
         ]);
-        $this->seeStatusCode(200);
+        $response->assertStatus(200);
     }
 
     public function testApiV0UserNicknameNotLoggedIn()
     {
-        $this->post('/api/v0/user/nickname', []);
-        $this->seeStatusCode(401);
+        $response = $this->post('/api/v0/user/nickname', []);
+        $response->assertStatus(401);
     }
 
     public function testApiV0UserNicknameChangeToSame()
@@ -178,13 +172,13 @@ class ApiV0Test extends TestCase
         array_push($this->usersToDelete, $user->id);
 
         Auth::login($user);
-        $this->post('/api/v0/user/nickname', [
+        $response = $this->post('/api/v0/user/nickname', [
             'nickname' => $user->nickname,
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'errors' => [ 'Toto je současná přezdívka. Zůstává nezměněna.' ],
         ]);
-        $this->seeStatusCode(422);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UserNicknameChangeToExisting()
@@ -197,13 +191,13 @@ class ApiV0Test extends TestCase
         array_push($this->usersToDelete, $user2->id);
 
         Auth::login($user1);
-        $this->post('/api/v0/user/nickname', [
+        $response = $this->post('/api/v0/user/nickname', [
             'nickname' => $user2->nickname,
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'errors' => [ 'Pole nickname již obsahuje v databázi stejný záznam.' ],
         ]);
-        $this->seeStatusCode(422);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UserNicknameChangeToEmpty()
@@ -213,13 +207,13 @@ class ApiV0Test extends TestCase
         array_push($this->usersToDelete, $user->id);
 
         Auth::login($user);
-        $this->post('/api/v0/user/nickname', [
+        $response = $this->post('/api/v0/user/nickname', [
             'nickname' => '',
         ]);
-        $this->seeJSON([
+        $response->assertJson([
             'errors' => [ 'Pole nickname je vyžadováno.' ],
         ]);
-        $this->seeStatusCode(422);
+        $response->assertStatus(422);
     }
 
     public function testApiV0UserNicknameChange()
@@ -228,10 +222,10 @@ class ApiV0Test extends TestCase
         array_push($this->usersToDelete, $user->id);
 
         Auth::login($user);
-        $this->post('/api/v0/user/nickname', [
+        $response = $this->post('/api/v0/user/nickname', [
             'nickname' => Str::random(40),
         ]);
-        $this->seeJSON([ 'success' ]);
-        $this->seeStatusCode(200);
+        $response->assertJson([ 'success' ]);
+        $response->assertStatus(200);
     }
 }

@@ -25,13 +25,11 @@ class HtmlTest extends TestCase
         parent::tearDown();
     }
 
-    public function commonErrors($requestUri = NULL)
+    private function commonErrors($requestUri)
     {
-        if ($requestUri) {
-            $this->get($requestUri);
-        }
-        $this->seeStatusCode($requestUri === '/non-existing-page' ? 404 : 200);
-        $result = $this->validator->validateDocument($this->response->getContent());
+        $response = $this->get($requestUri);
+        $response->assertStatus($requestUri === '/non-existing-page' ? 404 : 200);
+        $result = $this->validator->validateDocument($response->getContent());
         foreach ($result->getErrors() as $error) {
             $this->errors[] = $error->getText();
         }
@@ -59,10 +57,9 @@ class HtmlTest extends TestCase
         $user = User::factory()->create();
         array_push($this->usersToDelete, $user->id);
 
-        $this->get('/');
+        $response = $this->get('/');
         Auth::login($user);
-        $this->get('/profile');
-        $this->commonErrors();
+        $this->commonErrors('/profile');
     }
 
     public function testResults()

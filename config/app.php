@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'aliases' => Illuminate\Support\Facades\Facade::defaultAliases()->merge([
+        'Utilities' => App\Http\Utilities::class,
+        'Socialite' => Laravel\Socialite\Facades\Socialite::class,
+    ])->toArray(),
+
 
     /*
     |--------------------------------------------------------------------------
@@ -13,7 +18,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Lumen'),
+    'name' => env('APP_NAME', '4RO'),
 
     /*
     |--------------------------------------------------------------------------

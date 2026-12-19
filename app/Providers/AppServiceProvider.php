@@ -13,6 +13,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        //
+        // Keep the existing Markdown files, translations and file cache.
+        $this->app->useLangPath(resource_path('lang'));
+        config([
+            'filesystems.disks.local.root' => storage_path('app'),
+            'filesystems.disks.local.serve' => false,
+            'cache.default' => env('CACHE_STORE', env('CACHE_DRIVER', 'file')),
+        ]);
     }
 }

@@ -53,7 +53,6 @@ class Utilities {
         $recaptcha = new ReCaptcha($recaptchaSecret);
         $response = $recaptcha->setScoreThreshold((float) config('ctvero.recaptchaScoreThreshold'))
             ->verify($token, request()->ip());
-        Log::info('Received reCAPTCHA response:', [ var_export($response, true) ]);
         if (! $response->isSuccess()) {
             throw new ForbiddenException();
         }

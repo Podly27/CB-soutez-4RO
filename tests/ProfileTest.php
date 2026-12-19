@@ -22,9 +22,9 @@ class ProfileTest extends TestCase
 
     public function testProfileNotLoggedIn()
     {
-        $this->get('/profile');
-        $this->seeStatusCode(401);
-        $this->response->assertSeeText('Je vyžadováno přihlášení.');
+        $response = $this->get('/profile');
+        $response->assertStatus(401);
+        $response->assertSeeText('Je vyžadováno přihlášení.');
     }
 
     public function testProfile()
@@ -32,11 +32,11 @@ class ProfileTest extends TestCase
         $user = User::factory()->create();
         array_push($this->usersToDelete, $user->id);
 
-        $this->get('/');
+        $response = $this->get('/');
         Auth::login($user);
-        $this->get('/profile');
-        $this->seeStatusCode(200);
-        $this->response->assertSeeInOrder([
+        $response = $this->get('/profile');
+        $response->assertStatus(200);
+        $response->assertSeeInOrder([
             'name',
             $user->name,
             'email',

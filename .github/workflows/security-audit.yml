@@ -21,7 +21,7 @@ jobs:
           git clean -dfx
       - name: Composer audit
         run: |
-          docker compose build --build-arg PHP_IMAGE_TAG=8.2-fpm-alpine3.19 lumen
+          docker compose build --build-arg PHP_IMAGE_TAG=8.3-fpm-alpine3.19 lumen
           docker compose run --rm --entrypoint composer lumen audit
       - name: Clean up
         run: |

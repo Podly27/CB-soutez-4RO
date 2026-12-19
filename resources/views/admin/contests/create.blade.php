@@ -11,6 +11,7 @@
                     <a href="{{ route('adminContests') }}">{{ __('Zpět na seznam soutěží') }}</a>
                 </p>
                 <form action="{{ route('adminContestStore') }}" method="post">
+                    <input type="hidden" name="_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">
                     <div class="form-group">
                         <label for="name">{{ __('Název') }}</label>
