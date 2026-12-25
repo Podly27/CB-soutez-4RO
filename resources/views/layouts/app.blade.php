@@ -65,6 +65,7 @@
         }
     </style>
 
+    @yield('beforeAnalytics')
     <!-- Global site tag (gtag.js) - Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-HP42P30DVN"></script>
     <script>

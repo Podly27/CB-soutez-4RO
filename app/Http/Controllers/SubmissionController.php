@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 use App\Services\Cbpmr\CbpmrShareService;
 use App\Exceptions\SubmissionException;
@@ -324,8 +325,60 @@ class SubmissionController extends Controller
 
         return view('submission', [ 'title' => __('Odeslat hlášení'),
                                     'data' => $this,
+                                    'testingDiary' => false,
+                                    'diary' => Session::get('diary', []),
                                     'step' => $step,
                                     'diarySources' => $diarySources ]);
+    }
+
+    private function diaryValidator(array $input, array $contests)
+    {
+        return Validator::make($input, [
+            'contest' => ['bail', 'required', 'string', Rule::in($contests)],
+            'category' => ['bail', 'required', 'string', Rule::in($this->categories->pluck('name'))],
+            'diaryUrl' => 'bail|nullable|string|max:255|url:http,https|unique:\App\Models\Diary,diary_url',
+            'callSign' => 'required|string|max:255',
+            'qthName' => 'required|string|max:255',
+            'qthLocator' => [ 'bail', 'required', 'string', 'size:6', new Locator ],
+            'qsoCount' => 'bail|required|integer|gt:0|max:2147483647',
+            'email' => 'required|string|max:255|email',
+        ], $this->messages);
+    }
+
+    // This route never calls the production submission or persistence path.
+    public function testSubmission(Request $request)
+    {
+        $diary = [];
+        $errors = [];
+        if ($request->isMethod('post')) {
+            Utilities::validateCsrfToken();
+            Utilities::checkRecaptcha();
+
+            $input = $request->post();
+            $validator = $this->diaryValidator($input, ['TEST']);
+            if ($validator->passes()) {
+                return response()->view('submission-test-success', [
+                    'title' => __('Test odeslání hlášení'),
+                ])->header('Cache-Control', 'no-store');
+            }
+
+            // Show corrections in the current response only, without session flash data.
+            $errors = $validator->errors()->all();
+            foreach (['category', 'diaryUrl', 'callSign', 'qthName', 'qthLocator', 'qsoCount', 'email'] as $name) {
+                if (is_string($input[$name] ?? null)) {
+                    $diary[$name === 'diaryUrl' ? 'url' : $name] = $input[$name];
+                }
+            }
+        }
+
+        return response()->view('submission', [
+            'title' => __('Test odeslání hlášení'),
+            'data' => $this,
+            'testingDiary' => true,
+            'step' => 2,
+            'diary' => $diary,
+            'testErrors' => $errors,
+        ], $errors ? 422 : 200)->header('Cache-Control', 'no-store');
     }
 
     public function submit(Request $request)
@@ -397,16 +450,7 @@ class SubmissionController extends Controller
 
             return redirect(route('submissionForm', [ 'step' => 2 ]) . '#scroll');
         } elseif ($request->input('step') == 2) {
-            $validator = Validator::make($request->all(), [
-                'contest' => 'required|max:255',
-                'category' => 'required|max:255',
-                'diaryUrl' => 'nullable|max:255|unique:\App\Models\Diary,diary_url',
-                'callSign' => 'required|max:255',
-                'qthName' => 'required|max:255',
-                'qthLocator' => [ 'required', 'size:6', new Locator ],
-                'qsoCount' => 'required|integer|gt:0',
-                'email' => 'required|email',
-            ], $this->messages);
+            $validator = $this->diaryValidator($request->all(), $this->contests->pluck('name')->all());
 
             if ($validator->fails()) {
                 Session::flash('diary', [

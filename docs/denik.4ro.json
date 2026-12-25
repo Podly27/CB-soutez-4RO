@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": "Ukázková aplikace",
+  "callSign": "Expedice Morava",
+  "qthName": "Praděd",
+  "qthLocator": "JO80OB",
+  "qsoCount": 127,
+  "category": "Pěšák",
+  "email": "operator@example.org",
+  "diaryUrl": "https://example.org/deniky/123"
+}
