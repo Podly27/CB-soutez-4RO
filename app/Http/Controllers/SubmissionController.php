@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 use App\Services\Cbpmr\CbpmrShareService;
 use App\Exceptions\SubmissionException;
@@ -398,14 +399,14 @@ class SubmissionController extends Controller
             return redirect(route('submissionForm', [ 'step' => 2 ]) . '#scroll');
         } elseif ($request->input('step') == 2) {
             $validator = Validator::make($request->all(), [
-                'contest' => 'required|max:255',
-                'category' => 'required|max:255',
-                'diaryUrl' => 'nullable|max:255|unique:\App\Models\Diary,diary_url',
-                'callSign' => 'required|max:255',
-                'qthName' => 'required|max:255',
-                'qthLocator' => [ 'required', 'size:6', new Locator ],
-                'qsoCount' => 'required|integer|gt:0',
-                'email' => 'required|email',
+                'contest' => ['bail', 'required', 'string', Rule::in($this->contests->pluck('name'))],
+                'category' => ['bail', 'required', 'string', Rule::in($this->categories->pluck('name'))],
+                'diaryUrl' => 'bail|nullable|string|max:255|url:http,https|unique:\App\Models\Diary,diary_url',
+                'callSign' => 'required|string|max:255',
+                'qthName' => 'required|string|max:255',
+                'qthLocator' => [ 'bail', 'required', 'string', 'size:6', new Locator ],
+                'qsoCount' => 'bail|required|integer|gt:0|max:2147483647',
+                'email' => 'required|string|max:255|email',
             ], $this->messages);
 
             if ($validator->fails()) {
@@ -424,6 +425,11 @@ class SubmissionController extends Controller
                 return redirect(route('submissionForm', [ 'step' => 2 ]));
             }
 
+            $decodedOptions = null;
+            $optionsJson = $request->input('diaryOptions');
+            if (is_string($optionsJson) && trim($optionsJson) !== '') {
+                $decodedOptions = json_decode($optionsJson, true);
+            }
             $contestRecord = null;
             $categoryRecord = null;
             $contestId = null;
@@ -436,7 +442,26 @@ class SubmissionController extends Controller
                 $categoryRecord = $this->categories->where('name', $request->input('category'))->first();
                 $categoryId = $categoryRecord->id;
 
-                $diary = Diary::submit($validator->validated(), $contestId, $categoryId, Auth::id());
+                $diary = new Diary;
+                $diary->contest_id = $contestId;
+                $diary->category_id = $categoryId;
+                if (Auth::check()) {
+                    $diary->user_id = Auth::user()->id;
+                }
+                $diary->diary_url = $request->input('diaryUrl') !== '' ? $request->input('diaryUrl') : NULL;
+                $diary->call_sign = $request->input('callSign');
+                $diary->qth_name = $request->input('qthName');
+                $diary->qth_locator = strtoupper($request->input('qthLocator'));
+                list($lon, $lat) = Utilities::locatorToGps($diary->qth_locator);
+                $diary->qth_locator_lon = $lon;
+                $diary->qth_locator_lat = $lat;
+                $diary->qso_count = $request->input('qsoCount');
+                $diary->email = $request->input('email');
+                if (is_array($decodedOptions)) {
+                    $diary->options = $decodedOptions;
+                }
+                $diary->offsetUnset('options');
+                $diary->save();
 
                 $contestLink = route('contest', [ 'name' => Str::replace(' ', '-', $request->input('contest')) ]) . '#scroll';
                 $contestName = Utilities::contestL10n($request->input('contest'));

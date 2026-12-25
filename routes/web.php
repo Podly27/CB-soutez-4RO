@@ -570,11 +570,6 @@ $router->get('/profile', [
 $router->group([
     'middleware' => 'admin',
 ], function () use ($router) {
-    $router->get('/admin/api-keys', ['as' => 'adminDiaryKeys', 'uses' => 'DiaryKeyController@index']);
-    $router->post('/admin/api-keys', ['as' => 'adminDiaryKeyStore', 'uses' => 'DiaryKeyController@store']);
-    $router->post('/admin/api-keys/{id}/revoke', [
-        'as' => 'adminDiaryKeyRevoke', 'uses' => 'DiaryKeyController@revoke',
-    ])->whereNumber('id');
     $router->get('/admin', [
         'as' => 'adminDashboard',
         'uses' => 'AdminController@dashboard',

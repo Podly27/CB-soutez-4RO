@@ -31,6 +31,12 @@
 
 @section('title', $title)
 
+@section('beforeAnalytics')
+    @if ($step == 2)
+        <script>{!! file_get_contents(resource_path('js/diary-import.js')) !!}</script>
+    @endif
+@endsection
+
 @section('sections')
 
     <x-recaptcha formId="submission-form"/>
@@ -85,8 +91,25 @@
                     <p>{{ __('Nebo') }} <p><a href="{{ route('submissionForm', [ 'step' => 2 ]) . '#scroll' }}" class="btn btn-secondary ml-4" role="button">{{ __('Vyplnit hlášení ručně') }}</a>
                 </div>
 
+                <a class="btn btn-outline-primary mt-2" href="{{ route('submissionForm', ['step' => 2, 'import' => 1]) }}#scroll">
+                    {{ __('Importovat JSON ze schránky nebo souboru') }}
+                </a>
+
                 @elseif ($step == 2)
                 <h3>{{ __('Krok 2') }}: {{ Session::get('diary') ? __('Kontrola a doplnění hlášení') : __('Vyplnění hlášení') }}</h3>
+                <details id="diary-import" class="border rounded p-3 mb-3" @if(request()->boolean('import')) open @endif>
+                    <summary class="text-primary">{{ __('Importovat hlášení z aplikace') }}</summary>
+                    <p class="mt-2">{{ __('Vložte JSON ze schránky nebo vyberte soubor do 16 KiB. Import nahradí údaje ve formuláři. Před odesláním je můžete upravit.') }}</p>
+                    <label for="import-text">JSON</label>
+                    <textarea id="import-text" class="form-control mb-2" rows="4" spellcheck="false" autocomplete="off" placeholder="{{ __('Sem vložte JSON z aplikace') }}"></textarea>
+                    <button type="button" class="btn btn-primary mb-3" id="import-apply">{{ __('Načíst vložený JSON') }}</button>
+                    <div class="border rounded p-3" id="import-drop">
+                        <label for="import-file">{{ __('Vyberte soubor JSON nebo ho přetáhněte sem') }}</label>
+                        <input type="file" class="form-control-file" id="import-file" accept=".json,application/json">
+                    </div>
+                    <noscript>{{ __('Pro import zapněte JavaScript nebo vyplňte formulář ručně.') }}</noscript>
+                </details>
+                <div id="import-status" role="status" aria-live="polite" hidden></div>
                 <form action="submission" method="post" class="submission-form" id="submission-form">
                     <input type="hidden" name="_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="_csrf" value="{{ Utilities::getCsrfToken() }}">

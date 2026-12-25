@@ -1,6 +1,6 @@
 # Čtvero ročních období (CB soutěž) / The Four Seasons (CB Contest)
 
-[API pro odesílání deníků a správu klíčů](docs/diary-api.md)
+[Pro vývojáře externích aplikací – předvyplnění hlášení odkazem, ze schránky nebo ze souboru JSON](docs/diary-import.md)
 
 ## This Application
 

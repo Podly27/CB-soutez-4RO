@@ -55,6 +55,26 @@ class SubmissionTest extends TestCase
         parent::tearDown();
     }
 
+    public function testImportUsesExistingFormAndRejectsInvalidChoices()
+    {
+        $this->get('/submission')->assertSee('import=1');
+        $this->get('/submission?step=2&import=1')
+            ->assertSee('id="import-text"', false)
+            ->assertSee('id="import-file"', false)
+            ->assertSee('id="import-drop"', false)
+            ->assertSeeInOrder(['#4ro=', 'googletagmanager.com'], false);
+
+        $this->post('/submission', [
+            '_csrf' => session('_csrf'), 'step' => 2,
+            'contest' => 'No such contest', 'category' => 'No such category',
+            'diaryUrl' => 'javascript:alert(1)', 'qsoCount' => '2147483648',
+            'callSign' => 'Test call sign', 'qthName' => 'Brno',
+            'qthLocator' => 'JN89HE', 'email' => 'test@example.org',
+        ])->assertRedirect(route('submissionForm', ['step' => 2]));
+        $this->assertCount(4, session('submissionErrors'));
+        $this->assertDatabaseMissing('diary', ['diary_url' => 'javascript:alert(1)']);
+    }
+
     public function testSubmissionManual()
     {
         $category = Category::all()->where('name', 'Pěšák')->first();

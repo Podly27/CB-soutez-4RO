@@ -15,9 +15,6 @@
                     <li class="list-group-item">
                         <a href="{{ route('adminDiaries') }}">{{ __('Deníky') }}</a>
                     </li>
-                    <li class="list-group-item">
-                        <a href="{{ route('adminDiaryKeys') }}">API klíče pro deníky</a>
-                    </li>
                 </ul>
             </div>
         </div>
