@@ -2,6 +2,8 @@
 
 [Pro vývojáře externích aplikací – předvyplnění hlášení odkazem, ze schránky nebo ze souboru JSON](docs/diary-import.md)
 
+[Testovací odeslání bez uložení i mimo soutěž](docs/diary-import.md#testovací-režim-bez-uložení)
+
 ## This Application
 
 [![Test](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/test.yml/badge.svg)](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/test.yml)

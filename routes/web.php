@@ -622,6 +622,10 @@ $router->get('/vysledky', function () {
 });
 
 // Submission
+$router->addRoute(['GET', 'POST'], '/submission/test', [
+    'as' => 'submissionTest',
+    'uses' => 'SubmissionController@testSubmission',
+]);
 $router->get('/submission', [
     'as' => 'submissionForm',
     'uses' => 'SubmissionController@show'

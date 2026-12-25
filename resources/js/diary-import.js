@@ -68,6 +68,7 @@
             const missing = [];
             for (const [key, label] of [['contest', 'soutěž'], ['category', 'kategorii']]) {
                 const select = fields.namedItem(key);
+                if (select.readOnly) continue; // The test route always uses TEST.
                 const choices = Array.from(select.options).filter(option => option.value);
                 const choice = data[key] ? choices.find(option => option.value === data[key])
                     : choices.length === 1 ? choices[0] : null;
@@ -83,7 +84,7 @@
             text.value = '';
             const hint = missing.length ? ' Doplňte ' + missing.join(', ') + '.' : '';
             message(missing.length ? 'warning' : 'success',
-                'Hlášení je předvyplněné.' + hint + ' Zkontrolujte údaje a potvrďte tlačítkem Odeslat.');
+                'Hlášení je předvyplněné.' + hint + ' Před odesláním zkontrolujte údaje.');
         }
 
         document.getElementById('import-apply').addEventListener('click', () => {

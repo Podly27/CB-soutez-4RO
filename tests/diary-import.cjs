@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { chromium } = require('playwright-core');
 
-test('4RO import via link, clipboard, file and drop', async t => {
+async function localBrowser(t) {
     const base = 'http://127.0.0.1:8413';
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
     t.after(() => browser.close());
@@ -21,6 +21,11 @@ test('4RO import via link, clipboard, file and drop', async t => {
         return route.continue();
     });
 
+    return { base, page, requests };
+}
+
+test('4RO import via link, clipboard, file and drop', async t => {
+    const { base, page, requests } = await localBrowser(t);
     const record = {
         version: 1, category: 'Pěšák', callSign: 'Expedice Morava', qthName: 'Žďár + Černá & Háj',
         qthLocator: 'jn89he', qsoCount: 12, email: 'test@example.org', diaryUrl: 'https://example.org/a?b=1&x=3',
@@ -72,4 +77,24 @@ test('4RO import via link, clipboard, file and drop', async t => {
     await page.waitForSelector('#import-status.alert-success');
     assert.equal(await page.inputValue('#callSign'), record.callSign);
     assert.ok(requests.every(req => req.method() === 'GET' && !req.url().includes('4ro=')));
+});
+
+test('developer test receives the form without a production POST', async t => {
+    const { base, page, requests } = await localBrowser(t);
+    const sample = { ...require('../docs/denik.4ro.json'), contest: 'Zima 2026' };
+    const url = base + '/submission/test';
+    await page.goto(url + '#4ro=' + encodeURIComponent(JSON.stringify(sample)));
+    assert.equal(await page.inputValue('#contest'), 'TEST');
+    assert.equal(await page.inputValue('#callSign'), sample.callSign);
+    assert.ok(await page.isVisible('#import-status.alert-success'));
+    assert.equal(await page.getAttribute('#submission-form', 'action'), url + '#scroll');
+    await page.fill('#qsoCount', '0');
+    await page.click('#submission-form button[type=submit]');
+    await page.waitForSelector('.alert-danger');
+    assert.equal(await page.inputValue('#callSign'), sample.callSign);
+    await page.fill('#qsoCount', '12');
+    await page.click('#submission-form button[type=submit]');
+    await page.waitForSelector('.alert-success');
+    assert.match(await page.innerText('.alert-success'), /Server přijal a ověřil hlášení/);
+    assert.deepEqual(requests.filter(req => req.method() === 'POST').map(req => req.url()), [url, url]);
 });
