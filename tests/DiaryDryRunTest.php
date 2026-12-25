@@ -18,6 +18,22 @@ class DiaryDryRunTest extends TestCase
         ];
     }
 
+    public function testFirstVisitMovesPayloadToFragmentBeforeStartingSession(): void
+    {
+        $json = json_encode(['version' => 1, 'qthName' => 'Žďár + Černá & Háj'], JSON_UNESCAPED_UNICODE);
+        $data = rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+        foreach (['/submission/test' => '/submission/test', '/submission' => '/submission?step=2&import=1'] as $path => $target) {
+            $response = $this->get($path.'?prefill='.$data.'&i=1');
+            $response->assertStatus(302)->assertHeader('Location', $target.'#4ro='.rawurlencode($json))
+                ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeaderMissing('Set-Cookie');
+            $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        }
+        foreach (['!!', str_repeat('x', 1801)] as $invalid) {
+            $this->get('/submission/test?prefill='.$invalid)
+                ->assertHeader('Location', '/submission/test#4ro=');
+        }
+    }
+
     public function testOutsideSubmissionPeriod(): void
     {
         Contest::query()->update(['submission_end' => now()->subDay()]);

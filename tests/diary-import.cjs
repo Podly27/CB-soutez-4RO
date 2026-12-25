@@ -83,7 +83,9 @@ test('developer test receives the form without a production POST', async t => {
     const { base, page, requests } = await localBrowser(t);
     const sample = { ...require('../docs/denik.4ro.json'), contest: 'Zima 2026' };
     const url = base + '/submission/test';
-    await page.goto(url + '#4ro=' + encodeURIComponent(JSON.stringify(sample)));
+    const payload = Buffer.from(JSON.stringify(sample)).toString('base64url');
+    await page.goto(url + '?prefill=' + payload + '&i=1');
+    assert.equal(page.url(), url + '#scroll');
     assert.equal(await page.inputValue('#contest'), 'TEST');
     assert.equal(await page.inputValue('#callSign'), sample.callSign);
     assert.ok(await page.isVisible('#import-status.alert-success'));
@@ -96,5 +98,9 @@ test('developer test receives the form without a production POST', async t => {
     await page.click('#submission-form button[type=submit]');
     await page.waitForSelector('.alert-success');
     assert.match(await page.innerText('.alert-success'), /Server přijal a ověřil hlášení/);
+    await page.click('a:has-text("Vyzkoušet další hlášení")');
+    await page.waitForSelector('#submission-form');
+    assert.equal(await page.inputValue('#callSign'), '');
+    assert.equal(await page.inputValue('#contest'), 'TEST');
     assert.deepEqual(requests.filter(req => req.method() === 'POST').map(req => req.url()), [url, url]);
 });

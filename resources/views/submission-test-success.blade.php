@@ -9,6 +9,6 @@
             <strong>Test proběhl úspěšně.</strong> Server přijal a ověřil hlášení.
             Deník se neuložil a nezapočítá se do výsledků.
         </div>
-        <a class="btn btn-primary" href="{{ route('submissionTest') }}#scroll">Vyzkoušet další hlášení</a>
+        <a class="btn btn-primary" href="{{ route('submissionTest', ['import' => 1]) }}#scroll">Vyzkoušet další hlášení</a>
     </section>
 @endsection

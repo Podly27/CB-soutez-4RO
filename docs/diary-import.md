@@ -51,16 +51,29 @@ Texty polí formuláře zadávejte na jednom řádku do 255 znaků. U výběrů 
 
 ## 1. Automatické předvyplnění odkazem
 
-V obsluze kliknutí použijte následující kód. V mobilní nebo desktopové aplikaci předejte stejnou adresu systémovému prohlížeči.
+Pro první návštěvu na InfinityFree použijte parametr `prefill`. Při kliknutí na tlačítko aplikace otevřete nový odkaz v systémovém prohlížeči. Ukázka navazuje na proměnné výše.
 
 ```js
-const odkaz = formular + "#4ro=" + encodeURIComponent(json);
-window.open(odkaz, "_blank", "noopener,noreferrer");
+function odkazPro4RO(formular, hlaseni) {
+  // Do adresy patří pouze údaje určené ke zveřejnění.
+  const { version, callSign, qthName, qthLocator, qsoCount, category, contest } = hlaseni;
+  const text = JSON.stringify({ version, callSign, qthName, qthLocator, qsoCount, category, contest });
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > 1350) throw new Error("Pro dlouhé hlášení použijte soubor JSON.");
+  const data = btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const url = new URL(formular);
+  url.searchParams.set("prefill", data);
+  return url.href;
+}
+window.open(odkazPro4RO(formular, hlaseni), "_blank", "noopener,noreferrer");
 ```
 
-Zakódujte pouze JSON, jednou, v UTF-8. Použijte procentové kódování s mezerami jako `%20`. Nezaměňujte je za `+`. Fragment za `#` se neposílá v HTTP požadavku. Stránka ho po načtení odstraní z adresního řádku. Odkaz přesto může být viditelný v aplikaci, historii nebo schránce. Do odkazu doporučujeme vynechat e-mail a nikdy do něj nevkládat tajné údaje.
+Jiné jazyky použijí UTF-8 a Base64URL bez koncového `=`. Limit parametru je 1800 znaků (1350 bajtů před zakódováním). Pro test je cílem `/submission/test?prefill=…`, pro soutěž `/submission?step=2&import=1&prefill=…`. Import pouze vyplní formulář.
 
-**Záložní postup pro InfinityFree** — pokud prohlížeč nebo úvodní přesměrování hostingu fragment ztratí, uživatel může vložit JSON ručně. V aplikaci proto vedle odkazu nabídněte kopírování nebo export souboru. U dlouhých odkazů preferujte soubor.
+**Soukromí** — Base64URL není šifrování. Adresa může zůstat v historii prohlížeče nebo v přístupových protokolech hostingu. Do odkazu nevkládejte e-mail, neveřejné odkazy ani jiné soukromé údaje. E-mail uživatel doplní před odesláním. Pro přenos kompletního hlášení včetně kontaktu doporučujeme schránku nebo soubor.
+
+Při první návštěvě může hosting přidat `i=1`. Web převede `prefill` na fragment a odstraní jej před spuštěním analytiky. Dřívější formát `#4ro=` s procentově zakódovaným JSON zůstává podporovaný, ale první přesměrování hostingu jej může zahodit. Pro spolehlivé první otevření aktualizujte generování odkazů v aplikaci.
 
 ## 2. Schránka
 
