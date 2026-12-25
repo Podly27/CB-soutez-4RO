@@ -13,6 +13,10 @@ require_once __DIR__.'/../vendor/autoload.php';
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(using: function () {
+        Route::middleware(\App\Http\Middleware\DiaryApiKey::class)->prefix('api/v1')->group(function () {
+            Route::get('options', [\App\Http\Controllers\DiaryApiController::class, 'options']);
+            Route::post('diaries', [\App\Http\Controllers\DiaryApiController::class, 'store']);
+        });
         Route::middleware('web')->namespace('App\Http\Controllers')->group(base_path('routes/web.php'));
     })
     ->withMiddleware(function (Middleware $middleware) {

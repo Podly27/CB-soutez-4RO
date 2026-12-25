@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Utilities;
 use Illuminate\Database\Eloquent\Model;
 
 class Diary extends Model
@@ -25,6 +26,26 @@ class Diary extends Model
     protected $hidden = [ 'email', 'category_id', 'contest_id' ];
 
     protected $casts = [];
+
+    public static function submit(array $data, int $contestId, int $categoryId, ?int $userId = null): self
+    {
+        $locator = strtoupper($data['qthLocator']);
+        [$lon, $lat] = Utilities::locatorToGps($locator);
+
+        return self::create([
+            'contest_id' => $contestId,
+            'category_id' => $categoryId,
+            'user_id' => $userId,
+            'diary_url' => ($data['diaryUrl'] ?? '') !== '' ? $data['diaryUrl'] : null,
+            'call_sign' => $data['callSign'],
+            'qth_name' => $data['qthName'],
+            'qth_locator' => $locator,
+            'qth_locator_lon' => $lon,
+            'qth_locator_lat' => $lat,
+            'qso_count' => $data['qsoCount'],
+            'email' => $data['email'],
+        ]);
+    }
 
     // Keep imported values intact. Some older records contain notes or a bare www host.
     public function getDiaryLinkAttribute(): ?string

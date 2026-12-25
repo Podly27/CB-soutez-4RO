@@ -424,11 +424,6 @@ class SubmissionController extends Controller
                 return redirect(route('submissionForm', [ 'step' => 2 ]));
             }
 
-            $decodedOptions = null;
-            $optionsJson = $request->input('diaryOptions');
-            if (is_string($optionsJson) && trim($optionsJson) !== '') {
-                $decodedOptions = json_decode($optionsJson, true);
-            }
             $contestRecord = null;
             $categoryRecord = null;
             $contestId = null;
@@ -441,26 +436,7 @@ class SubmissionController extends Controller
                 $categoryRecord = $this->categories->where('name', $request->input('category'))->first();
                 $categoryId = $categoryRecord->id;
 
-                $diary = new Diary;
-                $diary->contest_id = $contestId;
-                $diary->category_id = $categoryId;
-                if (Auth::check()) {
-                    $diary->user_id = Auth::user()->id;
-                }
-                $diary->diary_url = $request->input('diaryUrl') !== '' ? $request->input('diaryUrl') : NULL;
-                $diary->call_sign = $request->input('callSign');
-                $diary->qth_name = $request->input('qthName');
-                $diary->qth_locator = strtoupper($request->input('qthLocator'));
-                list($lon, $lat) = Utilities::locatorToGps($diary->qth_locator);
-                $diary->qth_locator_lon = $lon;
-                $diary->qth_locator_lat = $lat;
-                $diary->qso_count = $request->input('qsoCount');
-                $diary->email = $request->input('email');
-                if (is_array($decodedOptions)) {
-                    $diary->options = $decodedOptions;
-                }
-                $diary->offsetUnset('options');
-                $diary->save();
+                $diary = Diary::submit($validator->validated(), $contestId, $categoryId, Auth::id());
 
                 $contestLink = route('contest', [ 'name' => Str::replace(' ', '-', $request->input('contest')) ]) . '#scroll';
                 $contestName = Utilities::contestL10n($request->input('contest'));

@@ -1,5 +1,7 @@
 # Čtvero ročních období (CB soutěž) / The Four Seasons (CB Contest)
 
+[API pro odesílání deníků a správu klíčů](docs/diary-api.md)
+
 ## This Application
 
 [![Test](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/test.yml/badge.svg)](https://github.com/Podly27/CB-soutez-4RO/actions/workflows/test.yml)
